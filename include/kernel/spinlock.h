@@ -104,6 +104,8 @@ extern "C"
 	*/
 	void spin_unlock_irqrestore(struct spinlock* l, arch_irq_flags_t flags);
 
+	bool spin_trylock(struct spinlock* l);
+
 #ifdef __cplusplus
 }
 #endif

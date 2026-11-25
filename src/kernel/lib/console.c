@@ -5,6 +5,9 @@
 
 #include "kernel/error.h"
 
+#include <kernel/spinlock.h>
+#include <lib/ringbuf.h>
+
 #include <stddef.h>
 
 /**
@@ -20,9 +23,31 @@ static struct console s_consoles[CONSOLE_MAX_SINKS];
 /// @brief Number of valid entries in #s_consoles. Reset to 0 by console_init()
 static size_t s_sinks_registered;
 
+#define OUT_BUFFER_SIZE 4096u
+static struct ringbuf  s_out_buffer;
+static struct spinlock s_lock;
+
+static void console_drain()
+{
+	arch_irq_flags_t f = spin_lock_irqsave(&s_lock);
+
+	char c;
+	while (ringbuf_get(&s_out_buffer, (uint8_t*) &c))
+	{
+		for (size_t i = 0; i < s_sinks_registered; i++)
+		{
+			s_consoles[i].putc(c);
+		}
+	}
+
+	spin_unlock_irqrestore(&s_lock, f);
+}
+
 void console_init()
 {
+	static char out[OUT_BUFFER_SIZE];
 	s_sinks_registered = 0;
+	ringbuf_init(&s_out_buffer, (uint8_t*) &out, OUT_BUFFER_SIZE);
 }
 
 int console_register(const struct console* con)
@@ -42,9 +67,11 @@ int console_register(const struct console* con)
 
 void console_putc(char c)
 {
-	for (size_t i = 0; i < s_sinks_registered; i++)
+	ringbuf_put(&s_out_buffer, (uint8_t) c);
+	if (spin_trylock(&s_lock))
 	{
-		s_consoles[i].putc(c);
+		console_drain();
+		spin_unlock(&s_lock);
 	}
 }
 

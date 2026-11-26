@@ -5,6 +5,7 @@
 #include "kernel/console.h"
 #include "kernel/error.h"
 #include "kernel/kprintf.h"
+#include "kernel/memmap.h"
 #include "kernel/shutdown.h"
 
 #include <hal/hal_timer.h>
@@ -301,11 +302,10 @@ static int cmd_peek(size_t argc, char* argv[])
 }
 
 /**
- * @brief Shell command @c mem: prints the RAM map from platform_mem_regions().
+ * @brief Shell command @c mem: prints the usable RAM map from memmap_usable_regions().
  *
- * One line per region, @c "@<base> size <size>" in lowercase hex. These are the regions
- * the platform hands to core: the kernel image is still inside them, and they say nothing
- * about which pages are in use. At most 16 regions are printed, even if the platform
+ * One line per region, @c "@<base> size <size>" in lowercase hex. These are the platform
+ * regions with the kernel image removed; they say nothing about which pages are in use. At most 16 regions are printed, even if the platform
  * reports more (the count line shows the total).
  *
  * @param argc Number of tokens; must be 1
@@ -324,7 +324,7 @@ static int cmd_mem(size_t argc, char* argv[])
 	}
 
 	struct mem_region regions[16];
-	size_t            count = platform_mem_regions(regions, 16);
+	size_t            count = memmap_usable_regions(regions, 16);
 	if (count != 0)
 	{
 		kprintf("RAM map: %lu region(s)\n", count);

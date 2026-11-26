@@ -8,6 +8,7 @@ ENTRY(_start)
 SECTIONS
 {
     . = 0x80000; /* Kernel load address for RPi 4 (64-bit) */
+    __kernel_start = .; /* First byte of the kernel image (page-aligned) */
 
     /* .text : { KEEP(*(.text.boot)) *(.text .text.*) } */
 
@@ -33,4 +34,9 @@ SECTIONS
     . = ALIGN(16);
     . += 0x4000; /* 16KB Stack */
     __stack_top = .;
+
+    /* One past the last byte the kernel owns (image, .bss and boot stack), rounded
+       up to the 4 KiB page size so the physical allocator can exclude whole pages */
+    . = ALIGN(0x1000);
+    __kernel_end = .;
 }

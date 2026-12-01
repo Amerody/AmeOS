@@ -21,7 +21,7 @@
  * - #s_queue_lock turns every producer into one: it's held, with IRQs masked, only
  *   while bytes are copied into the queue.
  * - #s_drain_lock makes the drainer the only consumer, and the only code calling the
- *   sinks.
+ *   sinks. Panic mode skips it (see console_drain_locked()).
  *
  * Lock order: code holding #s_drain_lock may take #s_queue_lock, never the other way
  * round.
@@ -48,8 +48,8 @@ static struct ringbuf s_out_buffer;
 static struct spinlock s_queue_lock;
 
 /**
- * @brief Held by whoever sends queued bytes to the sinks; only its holder reads
- *        #s_out_buffer or calls a sink.
+ * @brief Held by whoever sends queued bytes to the sinks; outside panic mode, only its
+ *        holder reads #s_out_buffer or calls a sink.
  *
  * Interrupt handlers only ever take it with spin_trylock(), and only normal context
  * (console_register(), console_clear(), console_flush()) waits for it with

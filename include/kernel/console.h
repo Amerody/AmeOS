@@ -40,12 +40,12 @@
  * - console_putc() and console_write() are safe from interrupt and exception
  *   handlers. The queue is locked with IRQs masked only while bytes are copied
  *   into it; the sinks run with the IRQ mask the draining caller had.
- * - console_register() and console_clear() wait for any drain in progress, so
- *   they must not be called from an interrupt handler: a handler that
- *   interrupted a drain would wait forever.
- * - After console_panic_begin(), output skips the queue and the drain lock and
- *   goes straight to the sinks, so a panic that interrupted a drain still
- *   prints.
+ * - console_register(), console_clear() and console_flush() wait for any drain
+ *   in progress, so they must not be called from an interrupt handler: a
+ *   handler that interrupted a drain would wait forever.
+ * - After console_panic_begin(), output ignores the drain lock: what is already
+ *   queued is sent, then new output goes straight to the sinks without being
+ *   queued, so a panic that interrupted a drain still prints.
  * - Nothing may print before console_init(), because the queue has no storage
  *   until then.
  */
@@ -225,9 +225,9 @@ extern "C"
 	 * middle of a byte, that sink's state may be half-updated, so the first
 	 * output can be garbled.
 	 *
-	 * Called first thing by panic() and exception_panic(). There is no way back
-	 * to normal mode. Call it with IRQs masked, so that no interrupt handler
-	 * prints at the same time.
+	 * Called by panic() and exception_panic() right after they mask IRQs, before
+	 * they print anything. There is no way back to normal mode. Call it with IRQs
+	 * masked, so that no interrupt handler prints at the same time.
 	 *
 	 * Also the nesting guard for both panic paths: the flag is set with one atomic
 	 * exchange, so only the first call returns false. A caller that gets true is

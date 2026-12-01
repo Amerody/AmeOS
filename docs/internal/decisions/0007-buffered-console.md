@@ -1,7 +1,7 @@
 # 0007: Buffered console output {#decision_0007-buffered-console}
 
 - Date: 2026-11-25
-- Status: proposed
+- Status: accepted
 
 ## Context
 `console_putc()` sends every byte straight to the sinks. The framebuffer sink
@@ -18,7 +18,8 @@ for SMP.
 ## Decision
 Queue the output and let one context at a time drain it to the sinks
 ("print if you can", like Linux `printk`):
-- `console_putc()` only enqueues into a static `ringbuf`, then tries to drain.
+- `console_write()` only enqueues into a static `ringbuf`, then tries to drain.
+  `console_putc()` is `console_write()` with a one-byte buffer.
   Every context is a producer and `ringbuf.h` allows only one, so the put is
   done under a queue lock taken with `spin_lock_irqsave()`.
 - When the queue is full, new bytes are silently dropped. This might change later.
@@ -34,9 +35,13 @@ Queue the output and let one context at a time drain it to the sinks
   isn't drawn after the clear and an IRQ can't draw in the middle of it.
 - `console_flush()` drains before flushing the sinks, so `kernel_shutdown()`'s
   last message isn't lost at reset.
-- Panic mode: `panic()` and `exception_panic()` switch the console to a mode
-  that drains and writes to the sinks directly, ignoring the drain lock, so a
-  panic during a drain still prints.
+- Panic mode: `panic()` and `exception_panic()` mask IRQs and switch the
+  console to a mode that drains and writes to the sinks directly, ignoring the
+  drain lock, so a panic during a drain still prints.
+- `console_panic_begin()` is also the nesting guard for both panic paths: it
+  sets the panic flag with one atomic exchange and returns whether a panic was
+  already in progress. If so, the output itself panicked or faulted (for
+  example inside a sink), and the caller halts without printing.
 - `kvprintf()` formats into a buffer on the stack and `console_write()` queues
   it in one go, so output from different contexts only interleaves between
   messages, not in the middle of a line.

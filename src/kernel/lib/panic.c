@@ -3,9 +3,11 @@
 
 #include "kernel/panic.h"
 
+#include "kernel/console.h"
 #include "kernel/kprintf.h"
 
 #include <arch/arch.h>
+#include <arch/irq.h>
 
 #include <stdarg.h>
 
@@ -15,8 +17,17 @@
  * @ingroup print
  */
 
+static bool s_panic = false;
+
 void panic(const char* fmt, ...)
 {
+	arch_irq_disable();
+	// Avoid nested panics
+	if (s_panic)
+		arch_halt();
+
+	s_panic = true;
+	console_panic_begin();
 	va_list ap;
 	kprintf("\n*** KERNEL PANIC: ");
 	va_start(ap, fmt);

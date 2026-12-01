@@ -20,6 +20,8 @@
  * @ingroup print
  */
 
+#define BUFFER_SIZE 256u
+
 /**
  * @brief Console output for fmt_vformat(): sends @p c to console_putc().
  *
@@ -30,17 +32,25 @@
  */
 static void console_out(struct fmt_out* o, char c)
 {
-	(void) o;
-	console_putc(c);
+	o->buf[o->len++] = c;
+	if (o->len >= o->size)
+	{
+		console_write(o->buf, o->len);
+		o->len = 0;
+	}
 }
 
 void kvprintf(const char* fmt, va_list ap)
 {
-	arch_irq_flags_t f = arch_irq_save();
-	struct fmt_out   out;
+	char           buf[BUFFER_SIZE];
+	struct fmt_out out;
 	out.putc = console_out;
+	out.buf  = buf;
+	out.size = BUFFER_SIZE;
+	out.len  = 0;
 	fmt_vformat(&out, fmt, ap);
-	arch_irq_restore(f);
+	if (out.len > 0)
+		console_write(out.buf, out.len);
 }
 
 __attribute__((format(printf, 1, 2))) void kprintf(const char* fmt, ...)

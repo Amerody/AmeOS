@@ -75,6 +75,9 @@ extern "C"
 	 */
 	bool ringbuf_get(struct ringbuf* rb, uint8_t* out);
 
+	// the answer might be out of date when it's returned
+	bool ringbuf_is_empty(const struct ringbuf* rb);
+
 #ifdef __cplusplus
 }
 #endif

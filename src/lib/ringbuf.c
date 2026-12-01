@@ -39,3 +39,10 @@ bool ringbuf_get(struct ringbuf* rb, uint8_t* out)
 	__atomic_store_n(&rb->tail, tail + 1, __ATOMIC_RELEASE);
 	return true;
 }
+
+bool ringbuf_is_empty(const struct ringbuf* rb)
+{
+	size_t head = __atomic_load_n(&rb->head, __ATOMIC_ACQUIRE);
+	size_t tail = __atomic_load_n(&rb->tail, __ATOMIC_ACQUIRE);
+	return head == tail;
+}

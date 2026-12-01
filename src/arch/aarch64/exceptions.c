@@ -14,6 +14,7 @@
 #include "arch/context.h"
 
 #include <hal/hal_irq.h>
+#include <kernel/console.h>
 #include <kernel/kprintf.h>
 
 #include <stdint.h>
@@ -145,6 +146,7 @@ void arch_trap_frame_dump(const struct trap_frame* tf)
  */
 __attribute__((noreturn)) static void exception_panic(const char* kind, struct trap_frame* tf)
 {
+	console_panic_begin();
 	uint64_t esr = read_esr_el1();
 	uint32_t ec  = ESR_EC(esr);
 

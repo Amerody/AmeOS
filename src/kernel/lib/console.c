@@ -23,14 +23,16 @@ static struct console s_consoles[CONSOLE_MAX_SINKS];
 /// @brief Number of valid entries in #s_consoles. Reset to 0 by console_init()
 static size_t s_sinks_registered;
 
+static bool s_panic = false;
+
 #define OUT_BUFFER_SIZE 4096u
 static struct ringbuf  s_out_buffer;
-static struct spinlock s_lock;
+static struct spinlock s_queue_lock;
+static struct spinlock s_drain_lock;
 
-static void console_drain()
+// ignores the lock. In a panic, the interrupted drain doesn't return
+static void console_drain_locked()
 {
-	arch_irq_flags_t f = spin_lock_irqsave(&s_lock);
-
 	char c;
 	while (ringbuf_get(&s_out_buffer, (uint8_t*) &c))
 	{
@@ -39,8 +41,29 @@ static void console_drain()
 			s_consoles[i].putc(c);
 		}
 	}
+}
 
-	spin_unlock_irqrestore(&s_lock, f);
+static void console_drain()
+{
+	do
+	{
+		if (!spin_trylock(&s_drain_lock))
+			return;
+
+		console_drain_locked();
+
+		spin_unlock(&s_drain_lock);
+	}
+	while (!ringbuf_is_empty(&s_out_buffer));
+}
+
+static void console_enqueue_buffer(const char buf[], size_t len)
+{
+	arch_irq_flags_t f = spin_lock_irqsave(&s_queue_lock);
+	size_t           i = 0;
+	while (i < len && ringbuf_put(&s_out_buffer, (uint8_t) buf[i]))
+		i++;
+	spin_unlock_irqrestore(&s_queue_lock, f);
 }
 
 void console_init()
@@ -58,29 +81,45 @@ int console_register(const struct console* con)
 	if (!con || !con->putc)
 		return -ERROR_INVALID_ARG;
 
+	spin_lock(&s_drain_lock);
 	s_consoles[s_sinks_registered] = *con;
 
 	s_sinks_registered++;
+
+	spin_unlock(&s_drain_lock);
 
 	return SUCCESS;
 }
 
 void console_putc(char c)
 {
-	ringbuf_put(&s_out_buffer, (uint8_t) c);
-	if (spin_trylock(&s_lock))
-	{
-		console_drain();
-		spin_unlock(&s_lock);
-	}
+	console_write(&c, 1);
 }
 
 void console_write(const char* buf, size_t len)
 {
-	for (size_t i = 0; i < len; i++)
+	if (!__atomic_load_n(&s_panic, __ATOMIC_ACQUIRE))
 	{
-		console_putc(buf[i]);
+		console_enqueue_buffer(buf, len);
+		console_drain();
+		return;
 	}
+
+	// Panic mode
+	console_drain_locked(); // skip the lock if a panic has happened
+
+	// Write directly to the sinks
+
+	do
+	{
+		char c = *buf++;
+
+		for (size_t i = 0; i < s_sinks_registered; i++)
+		{
+			s_consoles[i].putc(c);
+		}
+	}
+	while (!buf);
 }
 
 bool console_getc(char* c)
@@ -96,18 +135,40 @@ bool console_getc(char* c)
 
 void console_clear()
 {
+	spin_lock(&s_drain_lock);
+	console_drain_locked();
+
 	for (size_t i = 0; i < s_sinks_registered; i++)
 	{
 		if (s_consoles[i].clear != NULL)
 			s_consoles[i].clear();
 	}
+
+	spin_unlock(&s_drain_lock);
+	console_drain();
 }
 
 void console_flush()
 {
+	if (!__atomic_load_n(&s_panic, __ATOMIC_ACQUIRE))
+		spin_lock(&s_drain_lock);
+
+	console_drain_locked();
+
 	for (size_t i = 0; i < s_sinks_registered; i++)
 	{
 		if (s_consoles[i].flush != NULL)
 			s_consoles[i].flush();
 	}
+
+	if (!__atomic_load_n(&s_panic, __ATOMIC_ACQUIRE))
+	{
+		spin_unlock(&s_drain_lock);
+		console_drain();
+	}
+}
+
+void console_panic_begin()
+{
+	__atomic_store_n(&s_panic, true, __ATOMIC_RELEASE);
 }

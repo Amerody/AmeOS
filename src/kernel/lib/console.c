@@ -41,7 +41,7 @@ static bool s_panic = false;
 #define OUT_BUFFER_SIZE 4096u
 
 /// @brief Output queue: bytes written but not yet sent to the sinks. Set up by console_init()
-static struct ringbuf  s_out_buffer;
+static struct ringbuf s_out_buffer;
 
 /// @brief Serialises the producers of #s_out_buffer. Always taken with spin_lock_irqsave(),
 ///        because interrupt handlers print too
@@ -165,17 +165,9 @@ void console_write(const char* buf, size_t len)
 	console_drain_locked(); // skip the lock if a panic has happened
 
 	// Write directly to the sinks
-
-	do
-	{
-		char c = *buf++;
-
+	for (size_t j = 0; j < len; j++)
 		for (size_t i = 0; i < s_sinks_registered; i++)
-		{
-			s_consoles[i].putc(c);
-		}
-	}
-	while (!buf);
+			s_consoles[i].putc(buf[j]);
 }
 
 bool console_getc(char* c)
@@ -224,7 +216,7 @@ void console_flush()
 	}
 }
 
-void console_panic_begin()
+bool console_panic_begin()
 {
-	__atomic_store_n(&s_panic, true, __ATOMIC_RELEASE);
+	return __atomic_exchange_n(&s_panic, true, __ATOMIC_ACQ_REL);
 }

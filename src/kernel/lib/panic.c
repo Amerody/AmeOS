@@ -17,19 +17,11 @@
  * @ingroup print
  */
 
-/// @brief True once panic() has started. Checked with IRQs masked, so a panic raised
-///        while the panic output is printed halts instead of printing again
-static bool s_panic = false;
-
 void panic(const char* fmt, ...)
 {
 	arch_irq_disable();
-	// Avoid nested panics
-	if (s_panic)
-		arch_halt();
-
-	s_panic = true;
-	console_panic_begin();
+	if (console_panic_begin())
+		arch_halt(); // already panicking: the output itself faulted
 	va_list ap;
 	kprintf("\n*** KERNEL PANIC: ");
 	va_start(ap, fmt);

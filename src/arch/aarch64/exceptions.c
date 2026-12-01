@@ -12,6 +12,7 @@
 
 #include "arch/arch.h"
 #include "arch/context.h"
+#include "arch/irq.h"
 
 #include <hal/hal_irq.h>
 #include <kernel/console.h>
@@ -143,16 +144,19 @@ void arch_trap_frame_dump(const struct trap_frame* tf)
  * syndrome from ESR_EL1, FAR_EL1 when it is meaningful (see far_is_valid()) and the
  * registers in @p tf, and calls arch_halt().
  *
- * @bug Unlike panic(), there is no guard against nesting. If the output faults again
- *      (for example a fault inside a sink), this runs again from inside itself, prints
- *      through the same sink, faults again, and so on until the stack overflows.
+ * If a panic or exception report is already in progress (console_panic_begin()
+ * returns true), the output itself faulted, for example inside a sink: it halts at
+ * once without printing, instead of faulting again until the stack overflows.
  *
  * @param kind Exception kind for the first line, e.g. "SYNC"
  * @param tf Frame saved by vectors.S
  */
 __attribute__((noreturn)) static void exception_panic(const char* kind, struct trap_frame* tf)
 {
-	console_panic_begin();
+	arch_irq_disable();
+	if (console_panic_begin())
+		arch_halt(); // already panicking: the output itself faulted
+
 	uint64_t esr = read_esr_el1();
 	uint32_t ec  = ESR_EC(esr);
 

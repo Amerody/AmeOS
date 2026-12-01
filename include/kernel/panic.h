@@ -22,8 +22,9 @@ extern "C"
 	 * @c "*** KERNEL PANIC: " on a new line, the formatted message and a newline, and
 	 * stops this CPU with arch_halt().
 	 *
-	 * If a panic is already in progress (the panic output itself panicked, for example
-	 * from inside a sink), it halts at once without printing anything.
+	 * If a panic or exception report is already in progress (console_panic_begin()
+	 * returns true: the output itself panicked or faulted, for example inside a sink),
+	 * it halts at once without printing anything.
 	 *
 	 * Callable from any context, including interrupt and exception handlers, and also
 	 * while a console drain is in progress (see console_panic_begin()).

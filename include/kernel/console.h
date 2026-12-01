@@ -160,10 +160,6 @@ extern "C"
 	 *
 	 * @param buf  Bytes to output; not required to be NUL-terminated.
 	 * @param len  Number of bytes.
-	 *
-	 * @bug In panic mode the loop that writes @p buf to the sinks ends with
-	 *      <tt>while (!buf)</tt>, which is false for any non-NULL @p buf: only the
-	 *      first byte is written. With @p len 0 it still writes @c buf[0].
 	 */
 	void console_write(const char* buf, size_t len);
 
@@ -232,8 +228,16 @@ extern "C"
 	 * Called first thing by panic() and exception_panic(). There is no way back
 	 * to normal mode. Call it with IRQs masked, so that no interrupt handler
 	 * prints at the same time.
+	 *
+	 * Also the nesting guard for both panic paths: the flag is set with one atomic
+	 * exchange, so only the first call returns false. A caller that gets true is
+	 * inside a panic that faulted or panicked again while printing (for example
+	 * from inside a sink), and should halt without printing.
+	 *
+	 * @retval false This call started panic mode; the caller prints its report
+	 * @retval true A panic was already in progress; the caller should halt
 	 */
-	void console_panic_begin();
+	bool console_panic_begin();
 
 #ifdef __cplusplus
 }

@@ -137,9 +137,15 @@ void arch_trap_frame_dump(const struct trap_frame* tf)
 /**
  * @brief Prints everything useful about the exception and stops. Never returns.
  *
- * Used for every exception we cannot recover from. Prints the exception kind, the
- * exception class and syndrome from ESR_EL1, FAR_EL1 when it is meaningful (see
- * far_is_valid()) and the registers in @p tf, then calls arch_halt().
+ * Used for every exception we cannot recover from. Switches the console to panic mode
+ * with console_panic_begin(), so the output still appears if the exception happened
+ * during a console drain. Then prints the exception kind, the exception class and
+ * syndrome from ESR_EL1, FAR_EL1 when it is meaningful (see far_is_valid()) and the
+ * registers in @p tf, and calls arch_halt().
+ *
+ * @bug Unlike panic(), there is no guard against nesting. If the output faults again
+ *      (for example a fault inside a sink), this runs again from inside itself, prints
+ *      through the same sink, faults again, and so on until the stack overflows.
  *
  * @param kind Exception kind for the first line, e.g. "SYNC"
  * @param tf Frame saved by vectors.S

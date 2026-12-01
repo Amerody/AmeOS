@@ -17,11 +17,16 @@ extern "C"
 	/**
 	 * @brief Prints a panic message to the console and stops this CPU. Never returns.
 	 *
-	 * Prints @c "*** KERNEL PANIC: " on a new line, then the formatted message and a newline,
-	 * then stops this CPU with arch_halt(), which masks interrupts first.
+	 * Masks IRQs and switches the console to panic mode with console_panic_begin(), so the
+	 * message bypasses the console's queue and drain lock. Then prints
+	 * @c "*** KERNEL PANIC: " on a new line, the formatted message and a newline, and
+	 * stops this CPU with arch_halt().
 	 *
-	 * Callable from any context, including interrupt and exception handlers: the output goes
-	 * through kvprintf(), which takes no locks.
+	 * If a panic is already in progress (the panic output itself panicked, for example
+	 * from inside a sink), it halts at once without printing anything.
+	 *
+	 * Callable from any context, including interrupt and exception handlers, and also
+	 * while a console drain is in progress (see console_panic_begin()).
 	 *
 	 * @param fmt Format string; see kprintf.h for the supported conversions
 	 * @param ... Arguments for the conversions in @p fmt

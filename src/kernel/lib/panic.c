@@ -17,6 +17,8 @@
  * @ingroup print
  */
 
+/// @brief True once panic() has started. Checked with IRQs masked, so a panic raised
+///        while the panic output is printed halts instead of printing again
 static bool s_panic = false;
 
 void panic(const char* fmt, ...)

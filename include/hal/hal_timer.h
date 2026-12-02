@@ -116,6 +116,8 @@ extern "C"
 	 */
 	int hal_timer_set_tick(uint32_t hz, void (*callback)(void));
 
+	bool hal_timer_is_ready();
+
 #ifdef __cplusplus
 }
 #endif

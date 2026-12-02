@@ -256,3 +256,8 @@ int hal_timer_set_tick(uint32_t hz, void (*callback)(void))
 	arch_irq_restore(f);
 	return 0;
 }
+
+bool hal_timer_is_ready()
+{
+	return s_ready;
+}

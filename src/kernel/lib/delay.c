@@ -14,6 +14,10 @@
 
 void delay_ns(uint64_t ns)
 {
+	// don't spin if the timer has failed to initialize
+	if (!hal_timer_is_ready())
+		return;
+
 	uint64_t end = hal_timer_now_ns() + ns;
 	while (hal_timer_now_ns() < end)
 		;

@@ -54,6 +54,8 @@
 #define MBOX_TAG_FB_GET_PITCH       0x00040008
 /// @brief Property tag: set the virtual offset (x, y) of the displayed area
 #define MBOX_TAG_FB_SET_VIRT_OFF    0x00048009
+/// @brief Property tag: set the alpha mode
+#define MBOX_TAG_FB_SET_ALPHA       0x00048007
 
 // The Allocate Memory tag and following ones are interesting for a future graphics library
 

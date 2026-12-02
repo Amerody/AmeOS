@@ -8,16 +8,18 @@
  * @brief Kernel printf: formatted output to the console.
  * @ingroup print
  *
- * A small printf() subset with no buffering: every character goes straight to
- * console_putc(), so output appears on every registered sink as it is formatted.
+ * A small printf() subset. Each message is formatted into a 256-byte buffer on the
+ * stack and passed to console_write() in one go (a longer message in several
+ * pieces of 256 bytes), which queues it and sends it to every registered sink.
+ * So output from different contexts interleaves only between messages, or at
+ * those 256-byte boundaries, never in the middle of a short message.
  *
  * The format string is parsed by fmt_vformat() from the kernel library, so the
  * supported conversions are the ones listed in format.h. To format into a buffer
  * instead of the console, use snprintf() from format.h.
  *
- * Context: same as console_putc(), so safe from interrupt and exception handlers
- * and the panic path. There is no locking, so output from different contexts can
- * interleave.
+ * Context: same as console_write(), so safe from interrupt and exception handlers
+ * and the panic path. Uses about 256 bytes of stack. Not before console_init().
  */
 
 #include <stdarg.h>

@@ -29,16 +29,17 @@ static struct framebuffer s_fb_info;
 // https://github.com/raspberrypi/firmware/wiki/Mailbox-property-interface
 int hal_fb_init(uint32_t width, uint32_t height, uint32_t depth)
 {
-	alignas(16) uint32_t buf[32];
+	alignas(16) uint32_t buf[35];
 	struct mailbox_prop  p;
 
-	mailbox_prop_begin(&p, buf, 32);
+	mailbox_prop_begin(&p, buf, 35);
 
 	uint32_t* pwh   = mailbox_prop_add(&p, MBOX_TAG_FB_SET_PHYS_WH, 8);
 	uint32_t* vwh   = mailbox_prop_add(&p, MBOX_TAG_FB_SET_VIRT_WH, 8);
 	uint32_t* dep   = mailbox_prop_add(&p, MBOX_TAG_FB_SET_DEPTH, 4);
 	uint32_t* voff  = mailbox_prop_add(&p, MBOX_TAG_FB_SET_VIRT_OFF, 8);
 	uint32_t* pitch = mailbox_prop_add(&p, MBOX_TAG_FB_GET_PITCH, 4);
+	uint32_t* alpha = mailbox_prop_add(&p, MBOX_TAG_FB_SET_ALPHA, 4);
 	uint32_t* alloc = mailbox_prop_add(&p, MBOX_TAG_FB_ALLOCATE, 8);
 	if (!alloc)
 		return -1;
@@ -58,11 +59,13 @@ int hal_fb_init(uint32_t width, uint32_t height, uint32_t depth)
 	voff[0] = 0; // X offset
 	voff[1] = 0; // Y offset
 
+	// Set alpha
+	alpha[0] = 2; // Ignore alpha
+
 	// Allocate buffer
 	alloc[0] = 4096; // Alignment (4096 required!)
-
 	// Check if everything succeeded
-	if (mailbox_prop_send(&p) != 0 || !mailbox_prop_tag_ok(pwh) || !mailbox_prop_tag_ok(vwh) || !mailbox_prop_tag_ok(dep) || !mailbox_prop_tag_ok(voff) || !mailbox_prop_tag_ok(pitch) || !mailbox_prop_tag_ok(alloc))
+	if (mailbox_prop_send(&p) != 0 || !mailbox_prop_tag_ok(pwh) || !mailbox_prop_tag_ok(vwh) || !mailbox_prop_tag_ok(dep) || !mailbox_prop_tag_ok(voff) || !mailbox_prop_tag_ok(pitch) || !mailbox_prop_tag_ok(alpha) || !mailbox_prop_tag_ok(alloc))
 		return -1;
 
 	if (pwh[0] != vwh[0] || pwh[1] != vwh[1])
@@ -70,6 +73,9 @@ int hal_fb_init(uint32_t width, uint32_t height, uint32_t depth)
 
 	if (dep[0] != depth)
 		return -1; // if the depth isn't what we asked for, fail
+
+	if (alpha[0] != 2)
+		return -1; // if the alpha isn't what we asked for, fail
 
 	if (alloc[1] < pitch[0] * pwh[1])
 		return -1;

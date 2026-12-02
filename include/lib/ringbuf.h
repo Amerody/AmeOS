@@ -75,6 +75,21 @@ extern "C"
 	 */
 	bool ringbuf_get(struct ringbuf* rb, uint8_t* out);
 
+	/**
+	 * @brief Tells whether the buffer holds no bytes. Either side may call it.
+	 *
+	 * Never blocks. The answer can be out of date as soon as it is returned: the
+	 * producer may add a byte, or the consumer take one, right after. Use it as a
+	 * hint (for example to decide whether to try reading again), not as a promise
+	 * that the next ringbuf_get() succeeds or fails.
+	 *
+	 * @param rb Ring buffer
+	 *
+	 * @retval true @c head and @c tail were equal: no byte was waiting
+	 * @retval false At least one byte was waiting
+	 */
+	bool ringbuf_is_empty(const struct ringbuf* rb);
+
 #ifdef __cplusplus
 }
 #endif

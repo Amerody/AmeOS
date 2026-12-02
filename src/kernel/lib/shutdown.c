@@ -35,6 +35,7 @@ void kernel_shutdown(enum shutdown_action action)
 		kprintf("Shutting down...\n");
 		console_flush();
 		delay_ms(1000); // manual delay to check
+		console_clear();
 		platform_shutdown();
 		// doesn't return from shutdown
 
@@ -42,6 +43,7 @@ void kernel_shutdown(enum shutdown_action action)
 		kprintf("Rebooting...\n");
 		console_flush();
 		delay_ms(1000); // manual delay to check
+		console_clear();
 		platform_reboot();
 		// doesn't return from reboot
 	default:

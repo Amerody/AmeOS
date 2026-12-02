@@ -25,7 +25,7 @@
  * @param b Blue, 0-255
  */
 #define RGB(r, g, b) \
-	(0xFF000000u | (((uint32_t) (b) & 0xFFu) << 16) | (((uint32_t) (g) & 0xFFu) << 8) | ((uint32_t) (r) & 0xFFu))
+	(0x00000000u | (((uint32_t) (b) & 0xFFu) << 16) | (((uint32_t) (g) & 0xFFu) << 8) | ((uint32_t) (r) & 0xFFu))
 
 /// @brief Black
 #define COLOR_BLACK RGB(0, 0, 0)

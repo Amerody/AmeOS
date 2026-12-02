@@ -44,8 +44,9 @@ extern "C"
 	 * A value that isn't one of #shutdown_action calls arch_halt() without a
 	 * message.
 	 *
-	 * Never returns. Meant for thread context (the shell): it prints with kprintf(),
-	 * which isn't safe from interrupt handlers (see console_putc()). It stops only
+	 * Never returns. Meant for thread context (the shell), not for interrupt handlers:
+	 * console_flush() waits for any console drain in progress, and a handler that
+	 * interrupted one would wait forever (see console_flush()). It stops only
 	 * the calling core: the other cores are still parked by boot.S, so there is
 	 * nothing else to stop yet.
 	 *

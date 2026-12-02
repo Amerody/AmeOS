@@ -46,3 +46,8 @@ void spin_unlock_irqrestore(struct spinlock* l, arch_irq_flags_t flags)
 	spin_unlock(l);          // release the lock
 	arch_irq_restore(flags); // unmask irqs
 }
+
+bool spin_trylock(struct spinlock* l)
+{
+	return !__atomic_exchange_n(&l->locked, 1, __ATOMIC_ACQUIRE);
+}

@@ -104,6 +104,24 @@ extern "C"
 	*/
 	void spin_unlock_irqrestore(struct spinlock* l, arch_irq_flags_t flags);
 
+	/**
+	* @brief Take @p l if it is free, without spinning.
+	*
+	* On success this is an acquire, like spin_lock(). On failure nothing changes
+	* and the caller doesn't hold the lock, so it must not release it.
+	*
+	* Doesn't mask IRQs. Because it never waits, an interrupt handler can use it
+	* on a lock the interrupted code may hold without deadlocking: it just fails.
+	*
+	* @param l  Lock to take; must not be NULL. Must not already be held by the
+	*           calling CPU (it would just fail, but the caller would think someone
+	*           else holds it).
+	*
+	* @retval true The lock was free and is now held by the caller
+	* @retval false The lock was already held
+	*/
+	bool spin_trylock(struct spinlock* l);
+
 #ifdef __cplusplus
 }
 #endif

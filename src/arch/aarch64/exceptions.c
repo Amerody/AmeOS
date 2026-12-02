@@ -12,8 +12,11 @@
 
 #include "arch/arch.h"
 #include "arch/context.h"
+#include "arch/irq.h"
+#include "kernel/panic.h"
 
 #include <hal/hal_irq.h>
+#include <kernel/console.h>
 #include <kernel/kprintf.h>
 
 #include <stdint.h>
@@ -136,15 +139,25 @@ void arch_trap_frame_dump(const struct trap_frame* tf)
 /**
  * @brief Prints everything useful about the exception and stops. Never returns.
  *
- * Used for every exception we cannot recover from. Prints the exception kind, the
- * exception class and syndrome from ESR_EL1, FAR_EL1 when it is meaningful (see
- * far_is_valid()) and the registers in @p tf, then calls arch_halt().
+ * Used for every exception we cannot recover from. Switches the console to panic mode
+ * with console_panic_begin(), so the output still appears if the exception happened
+ * during a console drain. Then prints the exception kind, the exception class and
+ * syndrome from ESR_EL1, FAR_EL1 when it is meaningful (see far_is_valid()) and the
+ * registers in @p tf, and calls arch_halt().
+ *
+ * If a panic or exception report is already in progress (console_panic_begin()
+ * returns true), the output itself faulted, for example inside a sink: it halts at
+ * once without printing, instead of faulting again until the stack overflows.
  *
  * @param kind Exception kind for the first line, e.g. "SYNC"
  * @param tf Frame saved by vectors.S
  */
 __attribute__((noreturn)) static void exception_panic(const char* kind, struct trap_frame* tf)
 {
+	arch_irq_disable();
+	if (console_panic_begin())
+		panic_stop(false); // already panicking: the output itself faulted
+
 	uint64_t esr = read_esr_el1();
 	uint32_t ec  = ESR_EC(esr);
 
@@ -155,7 +168,7 @@ __attribute__((noreturn)) static void exception_panic(const char* kind, struct t
 		kprintf("FAR=%lx\n", read_far_el1());
 
 	arch_trap_frame_dump(tf);
-	arch_halt();
+	panic_stop(true);
 }
 
 /* ---- the four handlers called from the vector table ------------------- */

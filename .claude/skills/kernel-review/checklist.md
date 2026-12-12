@@ -39,7 +39,7 @@
 - No new top-level folders without discussion.
 - File names avoid Windows reserved names (`aux`, `con`, `nul`, `prn`, `com1`, ...).
 - Every new source file is added to the right explicit list in the matching `CMakeLists.txt` (no globbing).
-- No libc: no `#include <string.h>`, `<stdio.h>`, `<stdlib.h>`; use the project's own `lib/string.h` and `lib/memory.h`. Freestanding headers (`<stdint.h>`, `<stddef.h>`, `<stdbool.h>`) are fine.
+- No libc in kernel code: no `#include <string.h>`, `<stdio.h>`, `<stdlib.h>`; use the project's own `lib/string.h` and `lib/memory.h`. Freestanding headers (`<stdint.h>`, `<stddef.h>`, `<stdbool.h>`) are fine.
 
 ## Style (see docs/internal/style.md)
 

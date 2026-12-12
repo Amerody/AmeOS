@@ -1,5 +1,11 @@
 # AmeOS
-An Operating System for the Raspberry Pi 4 (for now!), built completely from scratch.
+A console-style operating system for playing game ROMs, built completely from scratch for the Raspberry Pi 4 (for now!).
+
+## Goal
+
+AmeOS is a learning project first: the point is to understand OS internals by building one, and to be something others can learn from.
+
+What it's building towards is a console-like system for retro games. A graphical home menu lists the games on the SD card, the chosen game runs in an emulator, and a home button pauses it and brings back the menu at any time, like on the Nintendo 3DS. The emulators are existing [libretro](https://www.libretro.com/) cores ported to AmeOS and loaded from the SD card as separate programs. The targets are the Game Boy and other 8/16-bit systems, then the Game Boy Advance and the PlayStation. None of this runs yet: Working Features below lists what does.
 
 ## Overview
 
@@ -81,7 +87,7 @@ The repository includes task and debug configurations for VS Code with the CMake
 }%%
 flowchart TB
   subgraph USER["OS userland (EL0)"]
-    apps["Apps, services, libc"]
+    apps["Home menu, emulators (libretro cores), libc"]
   end
   SYS["System call interface"]
   subgraph KERNEL["Kernel (EL1)"]

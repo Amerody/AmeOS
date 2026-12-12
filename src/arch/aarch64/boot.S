@@ -72,6 +72,10 @@ master:
 
 from_el2:
     prepare_el1
+    mrs     x0, ACTLR_EL2 // Read EL2 Auxiliary Control Register
+    ORR     x0, x0, #2    // CTLR_EL2.CPUECTLR = 1
+    msr     ACTLR_EL2, x0 // Write EL2 Auxiliary Control Register
+
     mov     x0, #0x3c5
     msr     spsr_el2, x0
     adr     x0, in_el1
@@ -104,6 +108,15 @@ clear_bss:
     cbnz x1, clear_bss
 
 run_main:
+
+    /*
+     * Set SMPEN
+     */
+    mrs x0, S3_1_c15_c2_1 // Read EL1 CPU Extended Control Register
+    orr x0, x0, #(1 << 6) // Set bit 6 (SMPEN = 1)
+    msr S3_1_c15_c2_1, x0 // Write EL1 CPU Extended Control Register
+    isb
+
     /*
      * Pass the DTB pointer to kmain as argument 0 (x0)
      * 

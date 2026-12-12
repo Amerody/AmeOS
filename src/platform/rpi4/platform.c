@@ -118,6 +118,38 @@ static struct mem_range s_ram[MEM_MAX_RAM_RANGES];
 /// @brief Number of valid entries in s_ram
 static size_t s_ram_count;
 
+/// @brief Capacity of s_mmu_regions: RAM ranges, the VideoCore memory and the /soc windows
+#define MMU_MAX_REGIONS 16u
+
+/// @brief What platform_mmu_regions() returns, filled by platform_init()
+static struct mmu_region s_mmu_regions[MMU_MAX_REGIONS];
+/// @brief Number of valid entries in s_mmu_regions
+static size_t s_mmu_region_count;
+
+/**
+ * @brief Appends [base, base + size), rounded inward to whole pages, to s_mmu_regions.
+ * @param base First byte
+ * @param size Length in bytes
+ * @param type How the range is mapped
+ * @return false if s_mmu_regions is full or the range overflows (nothing is added); true
+ *         otherwise, including when the range holds no whole page and is skipped.
+ */
+static bool mmu_region_add(uint64_t base, uint64_t size, enum mmu_mem_type type)
+{
+	if (base + size < base)
+		return false;
+
+	uint64_t start = (base + MEM_PAGE_SIZE - 1) & ~(uint64_t) (MEM_PAGE_SIZE - 1);
+	uint64_t end   = (base + size) & ~(uint64_t) (MEM_PAGE_SIZE - 1);
+	if (start < base || start >= end)
+		return true; // no whole page in it
+
+	if (s_mmu_region_count >= MMU_MAX_REGIONS)
+		return false;
+	s_mmu_regions[s_mmu_region_count++] = (struct mmu_region){ (uintptr_t) start, (size_t) (end - start), type };
+	return true;
+}
+
 /**
  * @brief Appends [base, base + size) to @p ranges.
  * @param ranges List to append to
@@ -283,6 +315,9 @@ static bool add_reg_ranges(struct fdt_node node, struct fdt_node parent, struct 
 /**
  * @brief Fills s_ram from the device tree: the /memory nodes minus everything reserved.
  *
+ * The /memory ranges, before anything is removed, are also added to s_mmu_regions as
+ * Normal memory.
+ *
  * Reserved: the memory reservation block, the static (@c reg) children of
  * /reserved-memory, and the DTB itself. The kernel image is not removed here: core
  * does that (see platform_mem_regions()). Problems are reported with add_error(); on a
@@ -317,6 +352,14 @@ static void mem_init_from_dtb()
 		add_error("DTB: a memory node didn't fit or is malformed, some RAM ignored\n");
 	if (ret != -ERROR_NOT_FOUND)
 		add_error("DTB: malformed tree while looking for memory nodes\n");
+
+	// All of RAM gets mapped, including the reserved parts removed below: the kernel
+	// still reads the DTB, and the spin tables are where the other CPUs get woken up
+	bool mmu_ok = true;
+	for (size_t i = 0; i < s_ram_count; i++)
+		mmu_ok &= mmu_region_add(s_ram[i].base, s_ram[i].end - s_ram[i].base, MMU_MEM_TYPE_NORMAL);
+	if (!mmu_ok)
+		add_error("MMU: too many regions, some RAM won't be mapped\n");
 
 	// 2. What must not be used
 	struct mem_range reserved[MEM_MAX_RESERVED_RANGES];
@@ -383,6 +426,8 @@ uintptr_t g_arm_local_base  = SOC_ARM_LOCAL_BASE_DEFAULT;
  * Each one keeps its default (and the problem is reported with add_error()) if the DTB
  * has no /soc or its @c ranges doesn't cover that window. Must run before any driver
  * touches a register. Needs fdt_init() to have succeeded.
+ *
+ * Also adds every window of /soc's @c ranges (CPU side) to s_mmu_regions as Device memory.
  */
 static void peripheral_base_init_from_dtb()
 {
@@ -403,15 +448,26 @@ static void peripheral_base_init_from_dtb()
 		g_arm_local_base = (uintptr_t) base;
 	else
 		add_error("DTB: no /soc translation for the ARM-local peripherals, using the default base\n");
+
+	// Every window /soc translates is peripheral registers: map them all as Device memory
+	uint64_t child, parent, size;
+	bool     mmu_ok = true;
+	int      ret;
+	for (uint32_t i = 0; (ret = fdt_get_range(soc, root, i, &child, &parent, &size)) == SUCCESS; i++)
+		mmu_ok &= mmu_region_add(parent, size, MMU_MEM_TYPE_DEVICE);
+	if (ret != -ERROR_NOT_FOUND || !mmu_ok)
+		add_error("MMU: couldn't read every /soc window, some peripherals won't be mapped\n");
 }
 
 // Reads the DTB first (the peripheral base addresses come from it), then brings up the GIC, asks
 // the firmware for the board information in one property request and formats it into
-// s_info, and builds the RAM map. A failed query only replaces the text with a note:
+// s_info, and builds the RAM map. The list for platform_mmu_regions() is filled along the
+// way: the /soc windows, the VideoCore memory, then RAM. A failed query only replaces the text with a note:
 // the board works without it, so platform_init() still succeeds.
 int platform_init(uintptr_t dtb)
 {
-	s_idx_errors = 0;
+	s_idx_errors       = 0;
+	s_mmu_region_count = 0;
 
 	// Before any MMIO: the peripheral base comes from the device tree
 	if (fdt_init(dtb) == SUCCESS)
@@ -422,8 +478,8 @@ int platform_init(uintptr_t dtb)
 	hal_irq_init();
 
 	// request system data
-	alignas(16) uint32_t buf[64];
-	struct mailbox_prop  p;
+	alignas(MAILBOX_BUF_ALIGN) uint32_t buf[64];
+	struct mailbox_prop                 p;
 
 	mailbox_prop_begin(&p, buf, 64);
 
@@ -445,7 +501,8 @@ int platform_init(uintptr_t dtb)
 	// vc memory
 	struct mbox_vc_memory* vc_memory = mailbox_request_vc_memory(&p);
 
-	if (mailbox_prop_send(&p) != 0 || !mailbox_prop_tag_ok(firmware_version) || !mailbox_prop_tag_ok(board_model) || !mailbox_prop_tag_ok(board_revision) || !mailbox_prop_tag_ok(board_serial) || !mailbox_prop_tag_ok(arm_memory) || !mailbox_prop_tag_ok(vc_memory))
+	bool is_sent = mailbox_prop_send(&p) == 0;
+	if (!is_sent || !mailbox_prop_tag_ok(firmware_version) || !mailbox_prop_tag_ok(board_model) || !mailbox_prop_tag_ok(board_revision) || !mailbox_prop_tag_ok(board_serial) || !mailbox_prop_tag_ok(arm_memory) || !mailbox_prop_tag_ok(vc_memory))
 	{
 		snprintf(s_info, sizeof s_info, "Board info unavailable\n");
 	}
@@ -461,6 +518,11 @@ int platform_init(uintptr_t dtb)
 		                                       "VC memory:         %u MiB at %x",
 		                firmware_version->version, board_model->model, board_revision->revision, serial, arm_memory->size / (1024 * 1024), arm_memory->base, vc_memory->size / (1024 * 1024), vc_memory->base);
 	}
+
+	// The VideoCore's memory holds the framebuffer, which the CPU writes in bulk and the
+	// GPU reads: map it non-cacheable so the GPU sees every write without cache maintenance
+	if (!is_sent || !mailbox_prop_tag_ok(vc_memory) || !mmu_region_add(vc_memory->base, vc_memory->size, MMU_MEM_TYPE_NORMAL_NC))
+		add_error("MMU: VideoCore memory unknown, the framebuffer won't be mapped\n");
 
 	mem_init_from_dtb();
 
@@ -511,6 +573,13 @@ const char* platform_get_init_errors()
 const char* platform_get_info()
 {
 	return s_info;
+}
+
+size_t platform_mmu_regions(struct mmu_region* out, size_t max)
+{
+	for (size_t i = 0; i < s_mmu_region_count && i < max; i++)
+		out[i] = s_mmu_regions[i];
+	return s_mmu_region_count;
 }
 
 size_t platform_mem_regions(struct mem_region* out, size_t max)

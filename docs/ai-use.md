@@ -1,6 +1,6 @@
 # AI Use {#ai-use}
 
-AmeOS is primarily a learning project: the goal is to understand OS internals by building one. The kernel code is written by hand. AI tools, mainly [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) by Anthropic, act as a tutor, reviewer and documentation writer rather than as the author of the kernel.
+AmeOS is primarily a learning project: the goal is to understand OS internals by building one. What it builds towards is a console-style OS that runs existing emulators (libretro cores) from a home menu; the emulators themselves are third-party code, not part of AmeOS. The kernel code is written by hand. AI tools, mainly [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) by Anthropic, act as a tutor, reviewer and documentation writer rather than as the author of the kernel.
 
 ## How AI is used
 * **Explaining concepts**: Working through how things like exception levels, interrupt controllers, and memory management work, before writing the code for them.

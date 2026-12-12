@@ -27,6 +27,18 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/**
+ * @brief Alignment, in bytes, of every property request buffer; its size must also be a
+ *        multiple of it.
+ *
+ * The buffer is shared with the VideoCore, so mailbox_prop_send() cleans and invalidates
+ * its cache lines, which is only safe when it owns whole lines (see mailbox_call()). This
+ * is the Cortex-A72's data cache line size (CTR_EL0.DminLine); the send checks the real
+ * value with arch_dcache_line_size(). It also covers the mailbox's own 16-byte rule (the
+ * low 4 bits of the address carry the channel).
+ */
+#define MAILBOX_BUF_ALIGN           64
+
 /// @brief Property tag: get the firmware revision (value: one u32 out)
 #define MBOX_TAG_GET_FIRM_VER       0x00000001
 /// @brief Property tag: get the board model (value: one u32 out)
@@ -67,7 +79,7 @@
  */
 struct mailbox_prop
 {
-	uint32_t* buf;        ///< Start of the request buffer (16-byte aligned)
+	uint32_t* buf;        ///< Start of the request buffer (aligned to #MAILBOX_BUF_ALIGN)
 	size_t    cap_words;  ///< Capacity of @c buf, in 32-bit words
 	size_t    next_idx;   ///< Index in @c buf where the next tag header goes
 	bool      overflowed; ///< Set if a mailbox_prop_add() didn't fit; makes send fail
@@ -83,8 +95,8 @@ struct mailbox_prop
  * The buffer must stay valid, and must not be reused for another request, until the
  * caller has finished reading the reply.
  *
- * @pre @p buf is 16-byte aligned (the mailbox message replaces the address's low 4
- *      bits with the channel number), e.g. `alignas(16) uint32_t buf[32];`
+ * @pre @p buf is aligned to #MAILBOX_BUF_ALIGN and @p words * 4 is a multiple of it, e.g.
+ *      `alignas(MAILBOX_BUF_ALIGN) uint32_t buf[32];` (otherwise mailbox_prop_send() fails)
  * @pre @p words is at least 3 (two header words plus the end tag)
  *
  * @param p     Builder state to initialise
@@ -134,6 +146,8 @@ uint32_t* mailbox_prop_add(struct mailbox_prop* p, uint32_t tag, size_t value_si
  *
  * @retval 0 The firmware answered with the success code (0x80000000)
  * @retval -ERROR_NO_SPACE A mailbox_prop_add() didn't fit; nothing was sent
+ * @retval -ERROR_INVALID_ARG The buffer isn't aligned to, or sized in multiples of, the
+ *         data cache line size (see #MAILBOX_BUF_ALIGN); nothing was sent
  * @retval -1 The firmware answered with an error code (0x80000001: error parsing the
  *         request)
  */

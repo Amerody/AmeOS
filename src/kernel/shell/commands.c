@@ -5,8 +5,10 @@
 #include "kernel/console.h"
 #include "kernel/error.h"
 #include "kernel/kprintf.h"
+#include "kernel/mm/memmap.h"
 #include "kernel/shutdown.h"
 
+#include <arch/mmu.h>
 #include <hal/hal_timer.h>
 #include <hal/platform.h>
 #include <lib/memory.h>
@@ -44,6 +46,8 @@ static int cmd_uptime(size_t argc, char* argv[]);
 static int cmd_peek(size_t argc, char* argv[]);
 
 static int cmd_mem(size_t argc, char* argv[]);
+// mmu
+static int cmd_mmu(size_t argc, char* argv[]);
 
 // reboot
 static int cmd_reboot(size_t argc, char* argv[]);
@@ -82,6 +86,9 @@ static const struct command s_commands[] = {
 	{ "mem",
 	  "Prints the memory details. Use: mem",
 	  cmd_mem },
+	{ "mmu",
+	  "Prints the page tables the MMU uses. Use: mmu",
+	  cmd_mmu },
 
 	{ "reboot",
 	  "Reboots the system. Use: reboot",
@@ -301,11 +308,10 @@ static int cmd_peek(size_t argc, char* argv[])
 }
 
 /**
- * @brief Shell command @c mem: prints the RAM map from platform_mem_regions().
+ * @brief Shell command @c mem: prints the usable RAM map from memmap_usable_regions().
  *
- * One line per region, @c "@<base> size <size>" in lowercase hex. These are the regions
- * the platform hands to core: the kernel image is still inside them, and they say nothing
- * about which pages are in use. At most 16 regions are printed, even if the platform
+ * One line per region, @c "@<base> size <size>" in lowercase hex. These are the platform
+ * regions with the kernel image removed; they say nothing about which pages are in use. At most 16 regions are printed, even if the platform
  * reports more (the count line shows the total).
  *
  * @param argc Number of tokens; must be 1
@@ -324,7 +330,7 @@ static int cmd_mem(size_t argc, char* argv[])
 	}
 
 	struct mem_region regions[16];
-	size_t            count = platform_mem_regions(regions, 16);
+	size_t            count = memmap_usable_regions(regions, 16);
 	if (count != 0)
 	{
 		kprintf("RAM map: %lu region(s)\n", count);
@@ -336,6 +342,29 @@ static int cmd_mem(size_t argc, char* argv[])
 		kprintf("RAM regions not mapped\n");
 	}
 
+	return 0;
+}
+
+/**
+ * @brief Shell command @c mmu: prints whether the MMU is on and the early page tables,
+ *        with arch_mmu_dump().
+ *
+ * @param argc Number of tokens; must be 1
+ * @param argv Tokens; unused
+ *
+ * @retval 0 The tables were printed
+ * @retval -1 Extra arguments were given (the usage was printed)
+ */
+static int cmd_mmu(size_t argc, char* argv[])
+{
+	(void) argv;
+	if (argc > 1)
+	{
+		kprintf("Use: mmu\n");
+		return -1;
+	}
+
+	arch_mmu_dump();
 	return 0;
 }
 

@@ -13,10 +13,13 @@
  * Boot order (kmain):
  *   1. arch_init()          exception vectors installed, IRQs masked
  *   2. platform_init()      interrupt controller up, memory map valid
- *   3. hal_uart_init(1, ..) console UART usable (called by console_uart_init(),
+ *   3. arch_mmu_map() for each platform_mmu_regions() entry, then arch_mmu_enable():
+ *                           translation and caches on (kmain() carries on with them
+ *                           off if this fails)
+ *   4. hal_uart_init(1, ..) console UART usable (called by console_uart_init(),
  *                           after console_init())
- *   4. hal_timer_init()     monotonic time and tick available
- *   5. arch_irq_enable()    CPU starts taking interrupts
+ *   5. hal_timer_init()     monotonic time and tick available
+ *   6. arch_irq_enable()    CPU starts taking interrupts
  * A hal_* function used before the step that enables it is a bug.
  *
  * Errors: functions that can fail return 0 on success and a negative error
@@ -32,6 +35,8 @@
  */
 
 #pragma once
+
+#include <arch/mmu.h>
 
 #include <stddef.h>
 #include <stdint.h>
@@ -156,6 +161,42 @@ extern "C"
 	 * @return     Total number of usable regions.
 	 */
 	size_t platform_mem_regions(struct mem_region* out, size_t max);
+
+	/** @brief A physical range and the memory type the early page tables must map it with. */
+	struct mmu_region
+	{
+		uintptr_t         base; /**< First byte, page-aligned. */
+		size_t            size; /**< Length in bytes, a multiple of the page size. */
+		enum mmu_mem_type type; /**< How the range is mapped. */
+	};
+
+	/**
+	 * @brief Describe everything the kernel must reach once the MMU is on.
+	 *
+	 * kmain() identity-maps each entry with arch_mmu_map() before arch_mmu_enable().
+	 * Anything left out faults after that, so the list covers:
+	 *  - all of RAM as #MMU_MEM_TYPE_NORMAL, including what platform_mem_regions()
+	 *    leaves out because firmware owns it (the device tree, spin tables);
+	 *  - memory shared with other bus masters that the CPU writes in bulk as
+	 *    #MMU_MEM_TYPE_NORMAL_NC (rpi4: the VideoCore's memory, which holds the
+	 *    framebuffer);
+	 *  - every peripheral register window as #MMU_MEM_TYPE_DEVICE.
+	 *
+	 * Entries don't overlap and are in no particular order. rpi4: RAM comes from the
+	 * device tree's /memory nodes, the peripheral windows from /soc's @c ranges and the
+	 * VideoCore memory from the firmware (mailbox); a piece that can't be read is left
+	 * out and reported by platform_get_init_errors().
+	 *
+	 * Follows the snprintf convention: the return value is the total number of entries,
+	 * which may exceed @p max. At most @p max entries are written.
+	 *
+	 * Valid after platform_init(); doesn't change afterwards.
+	 *
+	 * @param out Array to fill; may be NULL when @p max is 0 (to just count).
+	 * @param max Capacity of @p out in entries.
+	 * @return    Total number of entries.
+	 */
+	size_t platform_mmu_regions(struct mmu_region* out, size_t max);
 
 #ifdef __cplusplus
 }

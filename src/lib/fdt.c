@@ -605,9 +605,9 @@ int fdt_get_reg(struct fdt_node node, struct fdt_node parent, uint32_t idx, uint
 	return SUCCESS;
 }
 
-int fdt_translate_address(struct fdt_node bus, struct fdt_node bus_parent, uint64_t child_addr, uint64_t* out)
+int fdt_get_range(struct fdt_node bus, struct fdt_node bus_parent, uint32_t idx, uint64_t* child_addr, uint64_t* parent_addr, uint64_t* size)
 {
-	if (!out)
+	if (!child_addr || !parent_addr || !size)
 		return -ERROR_INVALID_ARG;
 
 	struct fdt_prop ranges;
@@ -615,10 +615,7 @@ int fdt_translate_address(struct fdt_node bus, struct fdt_node bus_parent, uint6
 	if (ret != SUCCESS)
 		return ret; // -ERROR_NOT_FOUND: no ranges, the bus isn't translatable
 	if (ranges.len == 0)
-	{
-		*out = child_addr; // empty ranges: identity mapping
-		return SUCCESS;
-	}
+		return -ERROR_NOT_FOUND; // empty ranges: identity mapping, no entries
 
 	// Child addresses and sizes use the bus's own cell counts, parent addresses the
 	// parent's (spec 2.3.8)
@@ -637,13 +634,34 @@ int fdt_translate_address(struct fdt_node bus, struct fdt_node bus_parent, uint6
 	if (ranges.len % entry_size != 0)
 		return -ERROR_GENERIC;
 
-	const uint8_t* entry = ranges.data;
-	for (uint32_t i = 0; i < ranges.len / entry_size; i++, entry += entry_size)
-	{
-		uint64_t child_base  = fdt_read_cells(entry, child_cells);
-		uint64_t parent_base = fdt_read_cells(entry + child_cells * 4, parent_cells);
-		uint64_t size        = fdt_read_cells(entry + (child_cells + parent_cells) * 4, size_cells);
+	if (idx >= ranges.len / entry_size)
+		return -ERROR_NOT_FOUND;
 
+	const uint8_t* entry = (const uint8_t*) ranges.data + (size_t) idx * entry_size;
+	*child_addr          = fdt_read_cells(entry, child_cells);
+	*parent_addr         = fdt_read_cells(entry + child_cells * 4, parent_cells);
+	*size                = fdt_read_cells(entry + (child_cells + parent_cells) * 4, size_cells);
+	return SUCCESS;
+}
+
+int fdt_translate_address(struct fdt_node bus, struct fdt_node bus_parent, uint64_t child_addr, uint64_t* out)
+{
+	if (!out)
+		return -ERROR_INVALID_ARG;
+
+	struct fdt_prop ranges;
+	int             ret = fdt_get_prop(bus, "ranges", &ranges);
+	if (ret != SUCCESS)
+		return ret; // -ERROR_NOT_FOUND: no ranges, the bus isn't translatable
+	if (ranges.len == 0)
+	{
+		*out = child_addr; // empty ranges: identity mapping
+		return SUCCESS;
+	}
+
+	uint64_t child_base, parent_base, size;
+	for (uint32_t i = 0; (ret = fdt_get_range(bus, bus_parent, i, &child_base, &parent_base, &size)) == SUCCESS; i++)
+	{
 		// child_addr - child_base < size also rejects child_addr < child_base (it wraps)
 		if (child_addr >= child_base && child_addr - child_base < size)
 		{
@@ -651,5 +669,5 @@ int fdt_translate_address(struct fdt_node bus, struct fdt_node bus_parent, uint6
 			return SUCCESS;
 		}
 	}
-	return -ERROR_NOT_FOUND;
+	return ret; // -ERROR_NOT_FOUND once past the last entry, or the decoding error
 }

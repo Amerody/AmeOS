@@ -1,10 +1,15 @@
 # CLAUDE.md
 
-A from-scratch kernel (and eventually an OS) for the Raspberry Pi 4, developed and tested in QEMU. The main goal is **learning OS internals at a deep level**. The long-term target is a multitasking OS with a graphical UI and its own drawing library. A shell comes first.
+A from-scratch OS for the Raspberry Pi 4, developed and tested in QEMU. The main goal is **learning OS internals at a deep level**, and the project is also meant as a learning resource for others.
+
+**Purpose** (decision `0007`): a console-style OS for playing game ROMs. A graphical home menu lists the games on the platform's storage (on the Pi 4, a FAT32 microSD card). The player picks one, it runs in an emulator, and a home button brings back the menu with the game paused, like the 3DS.
+- Emulators are **existing libretro cores**, ported to AmeOS and loaded from the SD card as separate programs. They are never built into the kernel. Writing emulators is a different project and out of scope here.
+- Systems, in order: GB/GBC (and other 8/16-bit systems), GBA, PS1. PS2 is out of scope: too heavy for the Pi 4.
+- The UART shell stays as the debug console. The home menu is what a player sees.
 
 ## How to help me (read this first)
 
-- **Explain and review. Don't write whole drivers or subsystems unless I explicitly ask.** I want to write the code myself. Prefer explaining the concept, pointing out bugs, reviewing my diffs and suggesting what to look at next. Small snippets that illustrate a point are fine.
+- **Explain and review. Don't write whole drivers or subsystems unless I explicitly ask.** I want to write the code myself. Prefer explaining the concept, pointing out bugs, reviewing my diffs and suggesting what to look at next. Small snippets that illustrate a point are fine. This covers everything that is AmeOS: kernel, drivers, the userland runtime, the libretro frontend and the home menu. Third-party emulator cores aren't AmeOS code.
 - **Point me to the relevant documentation section** when hardware or architecture details matter: the BCM2711 ARM Peripherals PDF (section/table and register name), the Arm Architecture Reference Manual for A-profile (ARM ARM; section and register/instruction name), or the GIC-400 / GICv2 spec. Cite where to look instead of just giving me the magic values.
 - If you're not sure about a register, offset, bit field or QEMU behaviour, say so. Don't guess.
 - When I ask "where should this go?", answer using the layout rules below and the design stance. Don't invent new top-level folders without discussing it.
@@ -12,7 +17,7 @@ A from-scratch kernel (and eventually an OS) for the Raspberry Pi 4, developed a
 
 ## Target
 
-- Hardware: Raspberry Pi 4 (BCM2711, Cortex-A72, AArch64). I don't own a Pi yet so QEMU is the main target for now.
+- Hardware: Raspberry Pi 4 (BCM2711, Cortex-A72, AArch64). I don't own a Pi yet so QEMU is the main target for now. QEMU's timing says nothing about real emulation speed: performance has to be judged on a real Pi.
 - Emulator: QEMU `raspi4b` machine (not `virt`).
 - Boot: started from the OSDev wiki Pi 4 `boot.s`. The kernel runs Non-secure at **EL1** and relies on the armstub for GIC interrupt group setup.
 - Although the DTB is passed to QEMU, for now its parsing is deferred until the memory allocator works.
@@ -46,6 +51,7 @@ HAL-based design, so it can be ported later (other ARM boards, maybe x86_64). Mo
 - `include/platform/rpi4/`, `src/platform/rpi4/`: board/SoC-specific code (MMIO base and accessors, GPIO, AUX/mini UART, GIC-400, mailbox, framebuffer).
 - `src/drivers/`: drivers built on the HAL.
 - `include/kernel/`, `src/kernel/`: kernel core (`kmain`, `kprintf`, console).
+- Userland (home menu, libretro frontend, libc glue, program startup code) will need its own top-level folder. Not decided yet: discuss before creating it. Where ported cores are built (in this repo or outside it) isn't decided either.
 
 Rules and design stance:
 - **Kernel core goes through the drivers / kernel libs (e.g. `kprintf`)**, not straight to platform registers.
@@ -60,7 +66,7 @@ Rules and design stance:
 - Style guide: `docs/internal/style.md`
 - Language: C23 for now; moving to C++ later where it fits naturally. Small parts in C or assembly are fine.
 - Pointer style: star attached to the type: `const char* path`. Unless it's a function: `void (*callback)(...)`.
-- Freestanding: no libc. String/memory functions (`strlen`, `memcpy`, `memset`, `memmove`, `memcmp`, ...) are our own.
+- Freestanding kernel: no libc in the kernel. String/memory functions (`strlen`, `memcpy`, `memset`, `memmove`, `memcmp`, ...) are our own. Userland programs (home menu, ported cores) will link against a libc; which one isn't decided yet.
 
 ## Status and roadmap
 
@@ -74,14 +80,18 @@ Done:
 - Basic shell: UART RX via interrupt on the mini UART
 
 In progress / next (in order):
-- Memory allocator 
-- MMU
-- Kernel heap (kmalloc)
-- C++ support
-- Single core scheduler
-- Filesystem (preferably custom)
-- Multicore (+ possibly multicore scheduler)
-- DMA and USB
+1. Memory: physical page allocator (in progress), MMU with data/instruction caches on (emulation speed depends on the caches), kernel heap (`kmalloc`).
+2. Storage: SD card driver (EMMC2, SDHCI-compatible), FAT32 (read-only first), shell commands to browse it.
+3. Processes: single-core scheduler, EL0 with per-process address spaces and syscalls (FP/SIMD registers saved on context switch), loading static ELF programs from the SD card. Pausing a game is suspending its process.
+4. Userland runtime and C++ support: program startup code, syscall wrappers, a libc, C++ runtime. First EL0 programs.
+5. Video and input for programs: double-buffered framebuffer, 60 Hz frame pacing, framebuffer access from EL0, input events (UART keys in QEMU first).
+6. First game: libretro frontend running a GB core from the SD card, then a minimal home menu and the home button. Get a real Pi 4 around here.
+7. Audio: PWM (headphone jack) fed by DMA, behind a HAL interface.
+8. More systems: GBA, then PS1 (dynarec: memory that is both written and executed, plus cache maintenance).
+9. Multicore (emulator, audio and UI on separate cores), save states.
+10. USB (PCIe, xHCI, HID) for real controllers. GPIO buttons are a simpler stopgap.
+
+Much later, maybe: V3D GPU driver (hardware-rendered cores, fast scaling), custom filesystem.
 
 ## References
 
@@ -89,3 +99,4 @@ In progress / next (in order):
 - Arm Architecture Reference Manual (A-profile)
 - ARM GIC-400 TRM / GICv2 architecture spec
 - *Operating Systems: Three Easy Pieces* (OSTEP), for concepts
+- Coming up: SD Association's *SD Host Controller Simplified Specification* and *Physical Layer Simplified Specification* (SD driver), Microsoft's FAT32 specification (`fatgen103`), the libretro API (`libretro.h` and docs.libretro.com)

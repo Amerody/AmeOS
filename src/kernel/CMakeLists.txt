@@ -11,6 +11,8 @@ add_library(kernel_core OBJECT
     "lib/shutdown.c"
     "lib/spinlock.c"
 
+    "mm/memmap.c"
+
     "shell/shell.c"
     "shell/commands.c"
 )

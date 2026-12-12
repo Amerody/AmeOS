@@ -7,6 +7,7 @@
 
 #include <arch/arch.h>
 #include <arch/irq.h>
+#include <arch/mmu.h>
 #include <drivers/console/console_fb.h>
 #include <drivers/console/console_uart.h>
 #include <gfx/color.h>
@@ -78,17 +79,49 @@ static void step(int rc, const char* fmt, ...)
 	kprintf("\n");
 }
 
+/// @brief Capacity of the region list mmu_setup() asks the platform for
+#define MMU_MAX_REGIONS 16u
+
 /**
- * @brief Brings the system up, in order: architecture, platform, console (UART1 and
- *        framebuffer sinks), timer and tick, then unmasks CPU IRQs.
+ * @brief Identity-maps every range platform_mmu_regions() lists, then turns the MMU and
+ *        the caches on.
+ *
+ * Runs before the console exists, so it can't print: init() reports the result. On any
+ * failure the MMU stays off and the kernel carries on without translation or caches.
+ *
+ * @retval SUCCESS          Translation and caches are on
+ * @retval -ERROR_NO_SPACE  The platform lists more than #MMU_MAX_REGIONS ranges; nothing was mapped
+ * @return Any error of arch_mmu_map() or arch_mmu_enable()
+ */
+static int mmu_setup()
+{
+	struct mmu_region regions[MMU_MAX_REGIONS];
+	size_t            count = platform_mmu_regions(regions, MMU_MAX_REGIONS);
+	if (count > MMU_MAX_REGIONS)
+		return -ERROR_NO_SPACE;
+
+	for (size_t i = 0; i < count; i++)
+	{
+		int rc = arch_mmu_map(regions[i].base, regions[i].base, regions[i].size, regions[i].type);
+		if (rc != SUCCESS)
+			return rc;
+	}
+	return arch_mmu_enable();
+}
+
+/**
+ * @brief Brings the system up, in order: architecture, platform, MMU and caches, console
+ *        (UART1 and framebuffer sinks), timer and tick, then unmasks CPU IRQs.
  *
  * The console exists only after platform_init(), so arch_init() and platform_init()
  * can't print. arch_init() returns nothing, so its status line is always printed as OK.
  * The return value of platform_init() isn't checked (it halts on fatal errors); instead,
  * the problems it recorded (platform_get_init_errors()) are printed in red and its status
  * line is printed as failed. The board description from platform_get_info() is printed
- * after them. console_uart_init(), console_fb_init() and hal_timer_init() report their
- * real result; the return value of hal_timer_set_tick() is not checked.
+ * after them, then the result of mmu_setup(), which ran right after platform_init() so that
+ * everything from the console on runs with the caches on. console_uart_init(),
+ * console_fb_init() and hal_timer_init() report their real result; the return value of
+ * hal_timer_set_tick() is not checked.
  *
  * @param firmware_arg Value the firmware left in x0, passed on to platform_init()
  *                     (rpi4: the address of the DTB)
@@ -97,6 +130,7 @@ static void init(uintptr_t firmware_arg)
 {
 	arch_init();                 // exception vectors installed, IRQs masked
 	platform_init(firmware_arg); // interrupt controller up, memory map valid
+	int mmu_rc = mmu_setup();    // translation and caches on, unless it failed
 	console_init();
 	step(console_uart_init(1), "Console UART");
 	step(console_fb_init(), "Console FB");
@@ -119,6 +153,8 @@ static void init(uintptr_t firmware_arg)
 	}
 
 	kprintf("Platform info: %s\n", platform_get_info());
+
+	step(mmu_rc, "MMU and caches enabled");
 
 	step(hal_timer_init(), "Timer initialized");
 	hal_timer_set_tick(TIMER_POLL_HZ, on_tick);

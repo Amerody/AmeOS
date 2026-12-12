@@ -22,17 +22,19 @@
 static struct framebuffer s_fb_info;
 
 // One property request with the tags SET_PHYS_WH, SET_VIRT_WH, SET_DEPTH, SET_VIRT_OFF,
-// GET_PITCH and ALLOCATE. Every failure returns -1 and leaves s_fb_info unchanged: the
-// request doesn't fit, the mailbox or a tag failed, the firmware picked a physical size
-// different from the virtual one or a different depth, or the allocated buffer is
-// smaller than pitch * height. For the mailbox protocol refer to
+// GET_PITCH, SET_ALPHA and ALLOCATE. Every failure returns -1 and leaves s_fb_info
+// unchanged: the request doesn't fit, the mailbox or a tag failed, the firmware picked a
+// physical size different from the virtual one or a different depth, or the allocated
+// buffer is smaller than pitch * height. For the mailbox protocol refer to
 // https://github.com/raspberrypi/firmware/wiki/Mailbox-property-interface
 int hal_fb_init(uint32_t width, uint32_t height, uint32_t depth)
 {
-	alignas(MAILBOX_BUF_ALIGN) uint32_t buf[32];
+	// The request takes 33 words; the buffer is rounded up to whole cache lines (48 words =
+	// 192 bytes, see MAILBOX_BUF_ALIGN)
+	alignas(MAILBOX_BUF_ALIGN) uint32_t buf[48];
 	struct mailbox_prop                 p;
 
-	mailbox_prop_begin(&p, buf, 35);
+	mailbox_prop_begin(&p, buf, sizeof buf / sizeof buf[0]);
 
 	uint32_t* pwh   = mailbox_prop_add(&p, MBOX_TAG_FB_SET_PHYS_WH, 8);
 	uint32_t* vwh   = mailbox_prop_add(&p, MBOX_TAG_FB_SET_VIRT_WH, 8);

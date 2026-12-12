@@ -5,9 +5,10 @@
 #include "kernel/console.h"
 #include "kernel/error.h"
 #include "kernel/kprintf.h"
-#include "kernel/memmap.h"
+#include "kernel/mm/memmap.h"
 #include "kernel/shutdown.h"
 
+#include <arch/mmu.h>
 #include <hal/hal_timer.h>
 #include <hal/platform.h>
 #include <lib/memory.h>
@@ -45,6 +46,8 @@ static int cmd_uptime(size_t argc, char* argv[]);
 static int cmd_peek(size_t argc, char* argv[]);
 
 static int cmd_mem(size_t argc, char* argv[]);
+// mmu
+static int cmd_mmu(size_t argc, char* argv[]);
 
 // reboot
 static int cmd_reboot(size_t argc, char* argv[]);
@@ -83,6 +86,9 @@ static const struct command s_commands[] = {
 	{ "mem",
 	  "Prints the memory details. Use: mem",
 	  cmd_mem },
+	{ "mmu",
+	  "Prints the page tables the MMU uses. Use: mmu",
+	  cmd_mmu },
 
 	{ "reboot",
 	  "Reboots the system. Use: reboot",
@@ -336,6 +342,29 @@ static int cmd_mem(size_t argc, char* argv[])
 		kprintf("RAM regions not mapped\n");
 	}
 
+	return 0;
+}
+
+/**
+ * @brief Shell command @c mmu: prints whether the MMU is on and the early page tables,
+ *        with arch_mmu_dump().
+ *
+ * @param argc Number of tokens; must be 1
+ * @param argv Tokens; unused
+ *
+ * @retval 0 The tables were printed
+ * @retval -1 Extra arguments were given (the usage was printed)
+ */
+static int cmd_mmu(size_t argc, char* argv[])
+{
+	(void) argv;
+	if (argc > 1)
+	{
+		kprintf("Use: mmu\n");
+		return -1;
+	}
+
+	arch_mmu_dump();
 	return 0;
 }
 

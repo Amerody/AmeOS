@@ -3,6 +3,7 @@
 
 #include "mailbox.h"
 
+#include <arch/cache.h>
 #include <common/mmio.h>
 #include <kernel/error.h>
 
@@ -57,22 +58,34 @@ struct VC_MBOX_Registers
  * values each tag returned.
  *
  * The message is the buffer's address with its low 4 bits replaced by @p channel, so
- * the address must be 16-byte aligned and fit in 32 bits. A @c dsb before writing the
- * message makes the buffer contents visible before the firmware gets the address, and
- * one after the matching reply keeps the reads of the buffer after the reply.
+ * the address must fit in 32 bits.
+ *
+ * The VideoCore reads and writes the buffer in RAM, not through the CPU's caches, so:
+ *  - the buffer is cleaned (arch_dcache_clean_range(), which ends with a @c dsb) before
+ *    the firmware gets its address, so it sees the request;
+ *  - after the matching reply, a @c dsb orders the following cache maintenance after the
+ *    read of the reply, and the buffer is invalidated (arch_dcache_invalidate_range()), so
+ *    the CPU reads the answer from RAM and not from lines it fetched in the meantime.
+ * That's only safe if the buffer covers whole cache lines that nothing else uses: an
+ * unrelated variable sharing a line could be written back over the answer, or lost. So
+ * @p buf must be aligned to the cache line size and @p size a multiple of it. All of this
+ * is harmless while the caches are still off.
  *
  * @param channel Mailbox channel; only the low 4 bits are used
- * @param buf     Complete request, 16-byte aligned; holds the firmware's reply on return
+ * @param buf     Complete request; holds the firmware's reply on return
+ * @param size    Size of the whole buffer @p buf points to, in bytes
  *
  * @retval 0 The firmware answered with the success response code
  * @retval -1 The firmware answered with an error
- *
- * @todo Once the MMU maps RAM as cacheable, clean the buffer's cache lines
- *       (dc cvac) before the first dsb and invalidate them (dc ivac) after the
- *       reply, or map the buffer non-cacheable.
+ * @retval -ERROR_INVALID_ARG @p buf or @p size isn't a multiple of the cache line size
+ *         (arch_dcache_line_size()); nothing was sent
  */
-static int mailbox_call(uint8_t channel, uint32_t* buf)
+static int mailbox_call(uint8_t channel, uint32_t* buf, size_t size)
 {
+	const size_t line = arch_dcache_line_size();
+	if (((uintptr_t) buf & (line - 1)) != 0 || (size & (line - 1)) != 0)
+		return -ERROR_INVALID_ARG;
+
 	// 28-bit address (MSB) and 4-bit value (LSB)
 	uint32_t r = ((uint32_t) ((uint64_t) buf) & ~0xF) | (channel & 0xF);
 
@@ -80,8 +93,8 @@ static int mailbox_call(uint8_t channel, uint32_t* buf)
 	while (mmio_read(&VC_MBOX->STATUS) & MBOX_FULL)
 		;
 
-	/// @todo Create an arch module for memory synchronization
-	__asm__ __volatile__("dsb sy" ::: "memory");
+	// Push the request out to RAM, where the VideoCore reads it (ends with a dsb)
+	arch_dcache_clean_range(buf, size);
 
 	// Write the address of our buffer to the mailbox with the channel appended
 	mmio_write(&VC_MBOX->WRITE, r);
@@ -95,7 +108,11 @@ static int mailbox_call(uint8_t channel, uint32_t* buf)
 		// Is it a reply to our message?
 		if (r == mmio_read(&VC_MBOX->READ))
 		{
+			/// @todo Create an arch module for memory synchronization
 			__asm__ volatile("dsb sy" ::: "memory");
+
+			// Drop any line of the buffer the CPU fetched while the VideoCore worked
+			arch_dcache_invalidate_range(buf, size);
 			return (buf[1] == MBOX_RESPONSE) ? 0 : -1; // Is it successful?
 		}
 	}
@@ -141,7 +158,7 @@ int mailbox_prop_send(struct mailbox_prop* p)
 	p->buf[0]             = p->next_idx * sizeof(uint32_t); // size in bytes
 	p->buf[1]             = 0;                              // request code
 
-	return mailbox_call(MAILBOX_CH_PROP, p->buf);
+	return mailbox_call(MAILBOX_CH_PROP, p->buf, p->cap_words * sizeof(uint32_t));
 }
 
 bool mailbox_prop_tag_ok(const void* value)

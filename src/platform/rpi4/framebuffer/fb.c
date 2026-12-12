@@ -29,7 +29,7 @@ static struct framebuffer s_fb_info;
 // https://github.com/raspberrypi/firmware/wiki/Mailbox-property-interface
 int hal_fb_init(uint32_t width, uint32_t height, uint32_t depth)
 {
-	alignas(16) uint32_t buf[32];
+	alignas(MAILBOX_BUF_ALIGN) uint32_t buf[32];
 	struct mailbox_prop  p;
 
 	mailbox_prop_begin(&p, buf, 32);

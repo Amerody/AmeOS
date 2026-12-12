@@ -243,6 +243,30 @@ extern "C"
 	int fdt_get_reg(struct fdt_node node, struct fdt_node parent, uint32_t idx, uint64_t* addr, uint64_t* size);
 
 	/**
+	 * @brief Decodes entry @p idx of @p bus's @c ranges property (spec 2.3.8).
+	 *
+	 * Each entry says that @p size bytes starting at @p child_addr on @p bus appear at
+	 * @p parent_addr in @p bus_parent's address space. The child address and size use
+	 * @p bus's \#address-cells and \#size-cells, the parent address @p bus_parent's
+	 * \#address-cells. Example on the BCM2711: /soc's entry 0 maps 0x1800000 bytes at
+	 * the VideoCore bus address 0x7e000000 to the CPU address 0xfe000000.
+	 *
+	 * An empty @c ranges (identity mapping) has no entries.
+	 *
+	 * @param bus         Node whose @c ranges to read (e.g. /soc).
+	 * @param bus_parent  @p bus's parent.
+	 * @param idx         Index of the entry, from 0.
+	 * @param child_addr  First address of the window on @p bus.
+	 * @param parent_addr Where the window starts in @p bus_parent's address space.
+	 * @param size        Length of the window in bytes.
+	 * @retval SUCCESS          The three outputs hold entry @p idx
+	 * @retval -ERROR_NOT_FOUND No @c ranges, an empty @c ranges, or @p idx is past its last entry
+	 * @retval -ERROR_GENERIC   A cell count is 0 or above 2, or @c ranges isn't a whole number of entries
+	 * @return Other negative errors: see the file description.
+	 */
+	int fdt_get_range(struct fdt_node bus, struct fdt_node bus_parent, uint32_t idx, uint64_t* child_addr, uint64_t* parent_addr, uint64_t* size);
+
+	/**
 	 * @brief Translates an address on @p bus into @p bus_parent's address space (spec 2.3.8).
 	 *
 	 * Uses @p bus's @c ranges: (child address, parent address, size) entries, with

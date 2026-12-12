@@ -9,5 +9,7 @@ add_library(aarch64 OBJECT
     "exceptions.c"
     "arch.c"
     "irq.c"
+    "cache.c"
+    "mmu.c"
 )
 target_link_libraries(aarch64 PUBLIC kernel_flags)

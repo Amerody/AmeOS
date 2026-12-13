@@ -26,6 +26,9 @@ extern "C"
 {
 #endif
 
+#define PAGE_SHIFT 12u                  ///< log2 of the 4 KiB granule
+#define PAGE_SIZE  (1ull << PAGE_SHIFT) ///< Translation granule: 4 KiB
+
 	/// @brief How a mapped range behaves: its memory type and cacheability.
 	enum mmu_mem_type
 	{

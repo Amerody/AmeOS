@@ -73,7 +73,7 @@ static uint32_t read_be32(const void* p)
 {
 	uint32_t val;
 	// memcpy instead of a cast: no strict-aliasing issue, and with -mstrict-align the
-	// compiler never emits an unaligned load (which faults while the MMU is off)
+	// compiler never emits an unaligned load
 	__builtin_memcpy(&val, p, sizeof(val));
 	return __builtin_bswap32(val);
 }
@@ -626,8 +626,7 @@ int fdt_get_range(struct fdt_node bus, struct fdt_node bus_parent, uint32_t idx,
 		return ret;
 	if ((ret = fdt_get_size_cells(bus, &size_cells)) != SUCCESS)
 		return ret;
-	if (child_cells == 0 || child_cells > FDT_MAX_CELLS || parent_cells == 0 || parent_cells > FDT_MAX_CELLS ||
-	    size_cells == 0 || size_cells > FDT_MAX_CELLS)
+	if (child_cells == 0 || child_cells > FDT_MAX_CELLS || parent_cells == 0 || parent_cells > FDT_MAX_CELLS || size_cells == 0 || size_cells > FDT_MAX_CELLS)
 		return -ERROR_GENERIC;
 
 	uint32_t entry_size = (child_cells + parent_cells + size_cells) * 4;

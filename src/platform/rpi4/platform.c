@@ -4,7 +4,7 @@
 #include "hal/platform.h"
 
 #include "arch/arch.h"
-#include "hal/hal_fb.h"
+#include "arch/mmu.h"
 #include "mailbox/mailbox_tags.h"
 #include "soc.h"
 
@@ -94,10 +94,6 @@ static void add_error(const char* err)
 
 // ---- RAM map from the device tree -------------------------------------------------------
 
-/// @brief Page size the regions are aligned to
-/// @todo Take it from the arch/MMU code once the translation granule is chosen
-#define MEM_PAGE_SIZE           0x1000u
-
 #define MEM_MAX_RAM_RANGES      16u ///< Capacity of s_ram (RAM regions after splitting)
 #define MEM_MAX_RESERVED_RANGES 16u ///< Capacity of the list of ranges to remove
 
@@ -139,8 +135,8 @@ static bool mmu_region_add(uint64_t base, uint64_t size, enum mmu_mem_type type)
 	if (base + size < base)
 		return false;
 
-	uint64_t start = (base + MEM_PAGE_SIZE - 1) & ~(uint64_t) (MEM_PAGE_SIZE - 1);
-	uint64_t end   = (base + size) & ~(uint64_t) (MEM_PAGE_SIZE - 1);
+	uint64_t start = (base + PAGE_SIZE - 1) & ~(uint64_t) (PAGE_SIZE - 1);
+	uint64_t end   = (base + size) & ~(uint64_t) (PAGE_SIZE - 1);
 	if (start < base || start >= end)
 		return true; // no whole page in it
 
@@ -245,8 +241,8 @@ static void range_align_inward(struct mem_range* ranges, size_t* count)
 	size_t kept = 0;
 	for (size_t i = 0; i < *count; i++)
 	{
-		uint64_t base = (ranges[i].base + MEM_PAGE_SIZE - 1) & ~(uint64_t) (MEM_PAGE_SIZE - 1);
-		uint64_t end  = ranges[i].end & ~(uint64_t) (MEM_PAGE_SIZE - 1);
+		uint64_t base = (ranges[i].base + PAGE_SIZE - 1) & ~(uint64_t) (PAGE_SIZE - 1);
+		uint64_t end  = ranges[i].end & ~(uint64_t) (PAGE_SIZE - 1);
 		if (base < ranges[i].base) // rounding up wrapped past the top of the address space
 			continue;
 		if (base < end)

@@ -3,6 +3,7 @@
 
 #include "kernel/console.h"
 #include "kernel/kprintf.h"
+#include "kernel/mm/pmm.h"
 #include "kernel/shell.h"
 
 #include <arch/arch.h>
@@ -131,10 +132,14 @@ static void init(uintptr_t firmware_arg)
 	arch_init();                 // exception vectors installed, IRQs masked
 	platform_init(firmware_arg); // interrupt controller up, memory map valid
 	int mmu_rc = mmu_setup();    // translation and caches on, unless it failed
+	int pmm_rc = pmm_init();
 	console_init();
-	step(console_uart_init(1), "Console UART");
-	step(console_fb_init(), "Console FB");
-	console_set_scale(1);
+	int console_uart_status = console_uart_init(1);
+	int console_fb_status   = console_fb_init();
+	console_clear();
+
+	step(console_uart_status, "Console UART");
+	step(console_fb_status, "Console FB");
 
 	step(0, "Architecture %s initialized", arch_name());
 
@@ -155,6 +160,8 @@ static void init(uintptr_t firmware_arg)
 	kprintf("Platform info: %s\n", platform_get_info());
 
 	step(mmu_rc, "MMU and caches enabled");
+	if (pmm_rc == 0)
+		step(1, "Error enabling physical page allocator");
 
 	step(hal_timer_init(), "Timer initialized");
 	hal_timer_set_tick(TIMER_POLL_HZ, on_tick);

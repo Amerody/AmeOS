@@ -43,14 +43,12 @@
 
 // ---- Geometry ---------------------------------------------------------------------------
 
-#define PAGE_SHIFT              12u                  ///< log2 of the 4 KiB granule
-#define PAGE_SIZE               (1ull << PAGE_SHIFT) ///< Translation granule: 4 KiB
-#define ENTRIES_PER_TABLE       512u                 ///< Entries in one 4 KiB table
-#define VA_BITS                 39u                  ///< Size of the virtual address space, in bits
-#define VA_LIMIT                (1ull << VA_BITS)    ///< One past the largest virtual address
-#define PA_LIMIT                (1ull << 48)         ///< One past the largest output address the descriptors can hold
-#define FIRST_LEVEL             1u                   ///< Level the walk starts at (4 KiB granule, 39-bit VA)
-#define LAST_LEVEL              3u                   ///< Level of the page descriptors
+#define ENTRIES_PER_TABLE       512u              ///< Entries in one 4 KiB table
+#define VA_BITS                 39u               ///< Size of the virtual address space, in bits
+#define VA_LIMIT                (1ull << VA_BITS) ///< One past the largest virtual address
+#define PA_LIMIT                (1ull << 48)      ///< One past the largest output address the descriptors can hold
+#define FIRST_LEVEL             1u                ///< Level the walk starts at (4 KiB granule, 39-bit VA)
+#define LAST_LEVEL              3u                ///< Level of the page descriptors
 
 /// @brief Number of 4 KiB tables in the static pool (the L1 table is the first one)
 #define TABLE_POOL_COUNT        8u

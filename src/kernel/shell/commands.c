@@ -3,9 +3,10 @@
 #include "commands.h"
 
 #include "kernel/console.h"
-#include "kernel/error.h"
 #include "kernel/kprintf.h"
+#include "kernel/mm/addr.h"
 #include "kernel/mm/memmap.h"
+#include "kernel/mm/pmm.h"
 #include "kernel/shutdown.h"
 
 #include <arch/mmu.h>
@@ -27,10 +28,10 @@
  * (the usage, for a usage error). shell_dispatch_command() discards the result.
  */
 
-// help <command>
+// help
 static int cmd_help(size_t argc, char* argv[]);
 
-// echo <args>
+// echo
 static int cmd_echo(size_t argc, char* argv[]);
 
 // version
@@ -45,9 +46,14 @@ static int cmd_uptime(size_t argc, char* argv[]);
 // peek
 static int cmd_peek(size_t argc, char* argv[]);
 
+// mem
 static int cmd_mem(size_t argc, char* argv[]);
+
 // mmu
 static int cmd_mmu(size_t argc, char* argv[]);
+
+// pmm
+static int cmd_pmm(size_t argc, char* argv[]);
 
 // reboot
 static int cmd_reboot(size_t argc, char* argv[]);
@@ -89,7 +95,14 @@ static const struct command s_commands[] = {
 	{ "mmu",
 	  "Prints the page tables the MMU uses. Use: mmu",
 	  cmd_mmu },
-
+	{ "pmm",
+	  "Physical page allocator. Use:\n"
+	  "  pmm                          print the statistics\n"
+	  "  pmm alloc <count> [hex_align] allocate <count> pages\n"
+	  "  pmm free <hex_addr>          free the allocation at <hex_addr>\n"
+	  "  pmm state <hex_addr>         print the state of one frame\n"
+	  "  pmm check                    recount the bitmaps and compare",
+	  cmd_pmm },
 	{ "reboot",
 	  "Reboots the system. Use: reboot",
 	  cmd_reboot },
@@ -302,7 +315,7 @@ static int cmd_peek(size_t argc, char* argv[])
 		return -1;
 	}
 
-	paddr_t ptr = (paddr_t) (uintptr_t) value;
+	volatile uint32_t* ptr = phys_to_virt((paddr_t) value);
 	kprintf("%x: %x\n", value, *ptr);
 	return 0;
 }
@@ -365,6 +378,131 @@ static int cmd_mmu(size_t argc, char* argv[])
 	}
 
 	arch_mmu_dump();
+	return 0;
+}
+
+static int cmd_pmm(size_t argc, char* argv[])
+{
+	if (argc == 1)
+	{
+		struct pmm_stats stats;
+		pmm_get_stats(&stats);
+		kprintf("Total pages: %ld \nFree pages: %ld \nUsed pages: %ld \nLargest free run: %ld\n", stats.total_pages, stats.free_pages, stats.total_pages - stats.free_pages, stats.largest_free_run);
+		return 0;
+	}
+
+	const char* func = argv[1];
+	if (strcmp(func, "alloc") == 0)
+	{
+		if (argc < 3)
+		{
+			kprintf("Use: pmm alloc <count> [hex_align]\n");
+			return -1;
+		}
+
+		int32_t count;
+		if (strtoi(argv[2], &count) != 0 || count <= 0)
+		{
+			kprintf("Invalid count\n");
+			kprintf("Use: pmm alloc <count> [hex_align]\n");
+			return -1;
+		}
+
+		uint32_t align = PAGE_SIZE;
+		if (argc == 4)
+		{
+			if (strtox(argv[3], &align) != 0)
+			{
+				kprintf("Invalid alignment\n");
+				kprintf("Use: pmm alloc <count> [hex_align]\n");
+				return -1;
+			}
+		}
+
+		paddr_t addr = pmm_alloc_pages(count, align);
+		if (addr)
+			kprintf("Allocated %d pages, starting at %lx\n", count, addr);
+		else
+			kprintf("Error allocating %d pages\n", count);
+		return 0;
+	}
+	else if (strcmp(func, "free") == 0)
+	{
+		if (argc < 3)
+		{
+			kprintf("Use: pmm free <hex_address>\n");
+			return -1;
+		}
+
+		uint32_t addr;
+		if (strtox(argv[2], &addr) != 0)
+		{
+			kprintf("Invalid address\n");
+			kprintf("Use: pmm free <hex_address>\n");
+			return -1;
+		}
+
+		int error = pmm_free_pages(addr);
+		if (error != 0)
+		{
+			kprintf("Error while freeing page (%d)\n", error);
+			return -1;
+		}
+
+		kprintf("Allocation at %x freed\n", addr);
+		return 0;
+	}
+	else if (strcmp(func, "state") == 0)
+	{
+		if (argc < 3)
+		{
+			kprintf("Use: pmm state <hex_address>\n");
+			return -1;
+		}
+
+		uint32_t addr;
+		if (strtox(argv[2], &addr) != 0)
+		{
+			kprintf("Invalid address\n");
+			kprintf("Use: pmm state <hex_address>\n");
+			return -1;
+		}
+
+		enum pmm_frame_state state = pmm_frame_state((paddr_t) addr);
+
+		switch (state)
+		{
+		case PMM_FRAME_FREE:
+			kprintf("Free\n");
+			break;
+		case PMM_FRAME_HEAD:
+			kprintf("Head\n");
+			break;
+		case PMM_FRAME_INSIDE:
+			kprintf("Inside\n");
+			break;
+		case PMM_FRAME_RESERVED:
+			kprintf("Reserved\n");
+			break;
+		default:
+			kprintf("Error\n");
+			return -1;
+		}
+	}
+	else if (strcmp(func, "check") == 0)
+	{
+		bool ok = pmm_check();
+		if (ok)
+			kprintf("Stored number of free pages is correct\n");
+		else
+			kprintf("Stored number of free pages is INCORRECT\n");
+		return 0;
+	}
+	else
+	{
+		kprintf("Unknown option\n");
+		return -1;
+	}
 	return 0;
 }
 

@@ -49,6 +49,7 @@ target_compile_definitions(kernel_flags INTERFACE
     "KERNEL_VERSION_PATCH=0"
 
     $<IF:$<CONFIG:Release>,KERNEL_PANIC_REBOOT=1,KERNEL_PANIC_REBOOT=0>
+    $<$<CONFIG:Debug>:KERNEL_DEBUG=1>
 )
 
 target_include_directories(kernel_flags INTERFACE 

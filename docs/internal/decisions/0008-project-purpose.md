@@ -1,4 +1,4 @@
-# 0007: Project purpose: a console-style OS for game ROMs {#decision_0007-project-purpose}
+# 0008: Project purpose: a console-style OS for game ROMs {#decision_0008-project-purpose}
 
 - Date: 2026-12-12
 - Status: accepted

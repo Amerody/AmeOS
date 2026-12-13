@@ -2,7 +2,7 @@
 
 A from-scratch OS for the Raspberry Pi 4, developed and tested in QEMU. The main goal is **learning OS internals at a deep level**, and the project is also meant as a learning resource for others.
 
-**Purpose** (decision `0007`): a console-style OS for playing game ROMs. A graphical home menu lists the games on the platform's storage (on the Pi 4, a FAT32 microSD card). The player picks one, it runs in an emulator, and a home button brings back the menu with the game paused, like the 3DS.
+**Purpose** (decision `0008`): a console-style OS for playing game ROMs. A graphical home menu lists the games on the platform's storage (on the Pi 4, a FAT32 microSD card). The player picks one, it runs in an emulator, and a home button brings back the menu with the game paused, like the 3DS.
 - Emulators are **existing libretro cores**, ported to AmeOS and loaded from the SD card as separate programs. They are never built into the kernel. Writing emulators is a different project and out of scope here.
 - Systems, in order: GB/GBC (and other 8/16-bit systems), GBA, PS1. PS2 is out of scope: too heavy for the Pi 4.
 - The UART shell stays as the debug console. The home menu is what a player sees.
@@ -20,7 +20,7 @@ A from-scratch OS for the Raspberry Pi 4, developed and tested in QEMU. The main
 - Hardware: Raspberry Pi 4 (BCM2711, Cortex-A72, AArch64). I don't own a Pi yet so QEMU is the main target for now. QEMU's timing says nothing about real emulation speed: performance has to be judged on a real Pi.
 - Emulator: QEMU `raspi4b` machine (not `virt`).
 - Boot: started from the OSDev wiki Pi 4 `boot.s`. The kernel runs Non-secure at **EL1** and relies on the armstub for GIC interrupt group setup.
-- Although the DTB is passed to QEMU, for now its parsing is deferred until the memory allocator works.
+- The kernel reads the RAM map (decision `0005`) and the peripheral base (decision `0006`) from the DTB. Other DTB parsing is added when a driver needs it.
 
 ## Toolchain
 
@@ -78,9 +78,11 @@ Done:
 - TTY: font, terminal abstraction (cursor cell vs pixel position), console changes
 - Own string/memory functions
 - Basic shell: UART RX via interrupt on the mini UART
+- MMU on with data/instruction caches, using an early static identity map of RAM and peripherals
+- Physical page allocator (`pmm`, bitmap, decision `0009`) and the `pmm` shell command
 
 In progress / next (in order):
-1. Memory: physical page allocator (in progress), MMU with data/instruction caches on (emulation speed depends on the caches), kernel heap (`kmalloc`).
+1. Memory: kernel heap (`kmalloc`) on top of the page allocator.
 2. Storage: SD card driver (EMMC2, SDHCI-compatible), FAT32 (read-only first), shell commands to browse it.
 3. Processes: single-core scheduler, EL0 with per-process address spaces and syscalls (FP/SIMD registers saved on context switch), loading static ELF programs from the SD card. Pausing a game is suspending its process.
 4. Userland runtime and C++ support: program startup code, syscall wrappers, a libc, C++ runtime. First EL0 programs.

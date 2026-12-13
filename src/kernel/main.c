@@ -111,8 +111,9 @@ static int mmu_setup()
 }
 
 /**
- * @brief Brings the system up, in order: architecture, platform, MMU and caches, console
- *        (UART1 and framebuffer sinks), timer and tick, then unmasks CPU IRQs.
+ * @brief Brings the system up, in order: architecture, platform, MMU and caches, physical
+ *        page allocator, console (UART1 and framebuffer sinks), timer and tick, then unmasks
+ *        CPU IRQs.
  *
  * The console exists only after platform_init(), so arch_init() and platform_init()
  * can't print. arch_init() returns nothing, so its status line is always printed as OK.
@@ -120,9 +121,11 @@ static int mmu_setup()
  * the problems it recorded (platform_get_init_errors()) are printed in red and its status
  * line is printed as failed. The board description from platform_get_info() is printed
  * after them, then the result of mmu_setup(), which ran right after platform_init() so that
- * everything from the console on runs with the caches on. console_uart_init(),
- * console_fb_init() and hal_timer_init() report their real result; the return value of
- * hal_timer_set_tick() is not checked.
+ * everything from the console on runs with the caches on. pmm_init() runs next; its status
+ * line is printed only when it fails (no free pages). The console is cleared once both sinks
+ * are registered, before the first status line. console_uart_init(), console_fb_init() and
+ * hal_timer_init() report their real result; the return value of hal_timer_set_tick() is
+ * not checked.
  *
  * @param firmware_arg Value the firmware left in x0, passed on to platform_init()
  *                     (rpi4: the address of the DTB)

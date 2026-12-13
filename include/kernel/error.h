@@ -27,5 +27,5 @@ enum
 	ERROR_NO_DEVICE,   ///< No such device
 	ERROR_NO_SPACE,    ///< No space left
 	ERROR_NOT_FOUND,   ///< Something was not found
-	ERROR_BAD_FREE,    ///< Freed address doesn't start an allocation (double free, reserved or inner frame)
+	ERROR_BAD_FREE,    ///< Freed address is unaligned, out of range or doesn't start an allocation
 };

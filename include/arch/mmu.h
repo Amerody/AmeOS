@@ -4,8 +4,12 @@
 /**
  * @file mmu.h
  * @brief CPU-architecture contract for the boot-time MMU: build the early page tables,
- *        then turn on translation and the caches.
+ *        then turn on translation and the caches. Also defines the page size.
  * @ingroup arch
+ *
+ * #PAGE_SIZE is the translation granule. Everything that works in pages (the platform RAM
+ * map, the physical page allocator) uses it, so the pages it hands out are exactly what one
+ * page descriptor maps.
  *
  * This is the early MMU only: static tables, filled before translation is on and never
  * changed afterwards. The ranges to map come from the platform (platform_mmu_regions());

@@ -3,8 +3,7 @@
 
 /**
  * @file memory.h
- * @brief Freestanding memory functions (memcpy(), memset(), memmove()) and the address
- *        pointer types #paddr_t and #vaddr_t.
+ * @brief Freestanding memory functions: memcpy(), memset(), memmove().
  * @ingroup lib
  *
  * The kernel is built without libc, so it provides its own versions of these. They keep

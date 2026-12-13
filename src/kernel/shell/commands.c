@@ -278,13 +278,13 @@ static int cmd_uptime(size_t argc, char* argv[])
  * @brief @c peek: prints the 32-bit word at a memory address.
  *
  * @p argv[1] is parsed with strtox(), so it is hexadecimal with an optional @c 0x prefix,
- * and must be 4-byte aligned. The word is read once through a #paddr_t, then the address
- * and the value are printed as lowercase hex with no prefix: @c "<address>: <value>".
+ * and must be 4-byte aligned. It is a physical address: phys_to_virt() converts it, the word
+ * is read once through a @c volatile pointer, then the address and the value are printed
+ * as lowercase hex with no prefix: @c "<address>: <value>".
  *
- * The address is used directly as a pointer, which is the physical address only while the
- * MMU is off. Nothing checks that there is memory or a device at the address, and reading
- * a register whose read has side effects triggers them. Addresses above 0xFFFFFFFF can't
- * be given, since strtox() parses 32 bits.
+ * Nothing checks that there is memory or a device at the address: an address the MMU
+ * doesn't map raises a data abort, and reading a register whose read has side effects
+ * triggers them. Addresses above 0xFFFFFFFF can't be given, since strtox() parses 32 bits.
  *
  * @param argc Number of tokens; must be 2
  * @param argv Tokens; @p argv[1] is the address
@@ -381,6 +381,32 @@ static int cmd_mmu(size_t argc, char* argv[])
 	return 0;
 }
 
+/**
+ * @brief Shell command @c pmm: inspects and exercises the physical page allocator.
+ *
+ * Subcommands:
+ * - @c pmm: prints the counters from pmm_get_stats() (total, free, used pages and the
+ *   largest free run).
+ * - <tt>pmm alloc \<count\> [hex_align]</tt>: calls pmm_alloc_pages() and prints the address
+ *   of the first page. @c count is decimal (strtoi()); @c hex_align is the alignment in
+ *   bytes, in hex (strtox()), #PAGE_SIZE when left out.
+ * - <tt>pmm free \<hex_addr\></tt>: calls pmm_free_pages() on the address.
+ * - <tt>pmm state \<hex_addr\></tt>: prints the state of the frame that contains the
+ *   address (pmm_frame_state()).
+ * - <tt>pmm check</tt>: runs pmm_check() and prints whether the free count is correct.
+ *
+ * Addresses are parsed with strtox(), so only the first 4 GiB can be given. Allocating and
+ * freeing by hand can leak pages or free memory that kernel code still uses: this is a
+ * debugging tool.
+ *
+ * @param argc Number of tokens
+ * @param argv Tokens; @p argv[1] is the subcommand
+ *
+ * @retval 0 The subcommand ran, including an allocation that failed or a check that found
+ *           a mismatch (both are printed)
+ * @retval -1 Missing or invalid arguments, an unknown subcommand, pmm_free_pages() refused
+ *            the address, or pmm_frame_state() returned an error (a message was printed)
+ */
 static int cmd_pmm(size_t argc, char* argv[])
 {
 	if (argc == 1)
